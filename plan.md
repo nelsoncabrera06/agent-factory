@@ -1,0 +1,131 @@
+# Agent Factory — plan del proyecto
+
+> AaaS ("Vercel para agentes"): alojás agentes personales 24/7 open source, agnósticos al modelo, con deploy en ~2 min, soporte humano y una sola factura.
+> Este archivo es la fuente de verdad para retomar en otra sesión. Actualizarlo al final de cada sesión.
+
+## Idea de negocio (de `notas.txt` y `charla con gemini.txt`)
+
+- Competencia: Muse (Meta), Grok Bot (xAI), hostings de OpenClaw/Hermes ($19–59/mes).
+- Propuesta: harness open source + **cualquier modelo** (filosofía OpenCode) + soporte humano, desde ~$12–15/mes.
+- **BYOK** (el cliente trae su API key: OpenRouter, DeepSeek, Gemini, Anthropic, OpenAI) **o créditos prepagos** vendidos por nosotros (gateway propio tipo LiteLLM con markup 20–30% y corte duro). Nunca incluir tokens ilimitados en el precio fijo.
+- **Tiers**: Lite $12–15 (PicoClaw / ZeroClaw), Pro $24 (OpenClaw), Power $39 (Hermes + browser).
+- **Enterprise** (idea gold): equipos de agentes por rol bajo una misma factura, dashboard de gastos, VPC/clúster dedicado. No implementado en el MVP; solo mencionado en landing.
+- **Costos**: $0 sin clientes. Deploy real recién cuando entra el primer pago. VPS de prueba gratis: Oracle Cloud Always Free (ARM), GCP e2-micro. Producción: Hetzner CAX11/CPX11 (~€4/mes).
+- **Seguridad**: runtime read-only, `/data` como único volumen escribible, skills versionadas en git con rollback, imagen por versión exacta (no `:latest` en prod), healthcheck antes de promover, canary.
+- **Delegación a OpenCode**: el agente orquestador (OpenClaw/Hermes) no edita código; invoca un worker OpenCode aislado (`opencode run ...` con timeout) y recibe solo el resumen/diff.
+
+## Decisiones tomadas con Nelson
+
+1. **MVP full-stack local**: landing + auth + panel + wizard de deploy + API + DB. Todo corre local sin credenciales cloud (deploy **simulado** en modo demo). La infra real (Terraform/Docker/cloud-init/Actions) queda incluida como código listo para conectar tokens.
+2. **Stack**: Next.js 15 (App Router) + TypeScript + Tailwind v4 + Prisma + **SQLite local**. Auth propia (cookie httpOnly + sesiones en DB, password con scrypt).
+   - **DB en producción**: SQLite local es portable a **Turso** (SQLite, recomendado si querés seguir barato) o **Neon** (Postgres free). **Cloudflare D1 descartado** para este stack: solo corre en Cloudflare Workers y ata el deploy a Cloudflare. Vercel/otro host + Turso/Neon es la salida natural.
+3. **Harnesses en el MVP**: PicoClaw, ZeroClaw, OpenClaw y **Hermes (prioridad / estrella del producto)**.
+   - **Un agente = un harness = un contenedor/imagen = un volumen `/data`**. El cliente elige cuál desde la landing/wizard; NO se instalan los 4 juntos ni se ofrece multi-harness por instancia.
+   - Imágenes: `agent-picoclaw`, `agent-zeroclaw`, `agent-openclaw`, `agent-hermes`.
+   - Descartados por ahora: NanoClaw, Nanobot, Agent Zero, Letta (dispersan). Muse/Grok son propietarios, no se pueden revender. El agente "gratis" de Gemini es cerrado y de Google.
+4. **Deploy**: simulado en la app local (job con pasos y estados `queued → provisioning → running/stopped`, derivado por tiempo, sin worker externo). Infra real incluida en `infra/` y `.github/workflows/`.
+   - Landing/panel: Vercel free (o cualquier host Next.js).
+   - VPS del agente: Hetzner (prod, barato) y Oracle Always Free (pruebas, $0). No AWS/GCP/Azure en prod por costo; GCP e2-micro sirve para probar.
+5. **UI en español**, código/identificadores en inglés.
+
+## Arquitectura del repo
+
+```
+prisma/schema.prisma        User, Session, Agent, AgentEvent, Invoice, Ticket, LedgerEntry
+prisma/seed.ts              usuario demo: demo@agentfactory.dev / demo1234 + agentes de ejemplo
+src/lib/catalog.ts          harnesses, planes, precios, regiones, proveedores/modelos, canales, pasos de deploy
+src/lib/crypto.ts           AES-256-GCM para API keys, scrypt para passwords
+src/lib/auth.ts             sesiones con cookie af_session
+src/lib/provisioner.ts      máquina de estados del deploy simulado (avanza según timestamps)
+src/lib/config-generator.ts docker-compose, .env, cloud-init y comando terraform por agente
+src/app/                    landing (/), /login, /register, /dashboard/*, /api/*
+src/components/             UI reutilizable (nav, sidebar, badges, wizard, polling, etc.)
+infra/                      Terraform (Hetzner + Oracle), docker-compose template, cloud-init, GitHub Actions
+docs/ARCHITECTURE.md        arquitectura técnica y ruta a producción real
+```
+
+## Modelo de datos (resumen)
+
+- `Agent`: dueño, nombre, `harness`, `planTier`, `status`, `deployStep`, `deployStartedAt`, `modelProvider`, `modelId`, `apiKeyEnc` (AES-GCM) + `apiKeyHint`, `channel`, `channelTokenEnc`, `region`, `serverType`, `imageTag`, `monthlyPriceCents`, `opencodeEnabled`, `notes`.
+- `AgentEvent`: log de deploy/acciones por agente.
+- `Invoice`: facturas simuladas (se crea una al desplegar).
+- `LedgerEntry` + `User.creditsCents`: créditos prepagos (topup mock).
+- `Ticket`: soporte humano (mock: queda abierto, con respuesta automática).
+
+## Qué debe tener la app (MVP)
+
+- [x] Landing pública: hero, cómo funciona, 4 harnesses (elegís uno), modelos/BYOK vs créditos, precios (Lite/Pro/Power + Enterprise), FAQ, CTA registro.
+- [x] Registro / login / logout (cookie httpOnly `af_session`, scrypt; registro regala $5 de créditos).
+- [x] Dashboard resumen: agentes online, gasto mensual, facturado, créditos, actividad reciente, atajos.
+- [x] Wizard nuevo agente (3 pasos): harness → modelo (BYOK o créditos) → canal + región + nombre + OpenCode → deploy.
+- [x] Detalle de agente: progreso en vivo (polling 1 s), log de eventos, iniciar/detener/reiniciar/eliminar, cambio de modelo en caliente, config generada con copiar/descargar (docker-compose, .env, cloud-init, Terraform, OpenCode).
+- [x] Facturación: saldo de créditos, packs de recarga (mock, 25% markup), facturas, movimientos.
+- [x] Soporte: crear y listar tickets (mock).
+- [x] Infra real: Terraform Hetzner (firewall, SSH, VM, cloud-init, watchdog) + Oracle Always Free, reglas de imágenes Docker, workflow GitHub Actions `provision-agent`.
+- [x] README + docs/ARCHITECTURE.md con decisiones, costos y ruta a producción real.
+
+## Estado actual (fin de sesión 1)
+
+- **MVP completo y compilando** (`npm run build` OK). Probado end-to-end por API y páginas: login demo, registro, crear agente (Hermes), deploy simulado 6 pasos → `running`, config generada, stop/start, recarga de créditos, ticket, delete.
+- Correr local: `npm install && npm run setup && npm run dev` → http://localhost:3000
+- Demo: `demo@agentfactory.dev` / `demo1234`. Seed crea 3 agentes (Hermes running, OpenClaw running, PicoClaw stopped), facturas, ledger y 1 ticket.
+- **Pendiente / no hecho**: todo lo de "Próximos pasos". El deploy es simulado (modo demo); las imágenes Docker reales, el gateway de créditos, los pagos reales y el `LiveProvisioner` están documentados pero no implementados. Terraform/Oracle no fueron aplicados contra cloud real (sin credenciales). El compose de ejemplo usa `/health` en puerto 18790 como placeholder: verificar puerto real de cada harness al construir las imágenes.
+
+## Sesión 2 — rediseño de proveedores (pedido de Nelson)
+
+- En el wizard, paso 2 pasó a llamarse **"Proveedor y modelo"**. Proveedores destacados arriba, en este orden: **Google** (AI Studio/Gemini), **Anthropic**, **OpenAI**, **OpenRouter**, **OpenCode (Go y Zen / Console)**. Todos **BYOK** (API key del usuario, sin comisión).
+- Sección colapsada **"Ver más proveedores"**: DeepSeek (soportado, elegible) + 13 proveedores "a pedido / próximamente" (xAI/Grok, Mistral, Groq, Together, Fireworks, Cerebras, Azure OpenAI, Bedrock, Vertex AI, Perplexity, Cohere, Ollama, LM Studio).
+- Input de texto **"¿Usás otro proveedor? Escribilo y lo analizamos"**: si se completa, el paso 3 no despliega; registra una `ProviderRequest` en DB (tabla nueva) y muestra confirmación. Las solicitudes se listan en **Soporte** ("Proveedores que pediste sumar"). API: `POST/GET /api/provider-requests`.
+- **Créditos Agent Factory fuera del wizard**: se considera "próximamente" (requiere gateway de inferencia propio). El backend rechaza `modelProvider=credits` para agentes nuevos (`SUPPORTED_PROVIDER_IDS`). En Facturación el saldo quedó etiquetado como **simulado / próximamente** (el registro regala $5 y las recargas son mock). Los agentes demo viejos con `credits` siguen mostrándose.
+- `PROVIDERS.opencode`: BYOK con `OPENAI_BASE_URL=https://opencode.ai/inference/openai/v1` y `OPENCODE_API_KEY`/`OPENAI_API_KEY`. Modelos actualizados a Dic-2026 según docs de OpenCode Console (deepseek-v4.1-flash, gpt-6.1-sol, claude-sonnet-5-5, gemini-4-neon, etc.) + input de modelo custom para OpenRouter y OpenCode. Revisar IDs exactos al construir las imágenes reales.
+- Landing actualizada: 100% BYOK hoy, créditos prepagos marcados "próximamente".
+- **Ojo con builds**: no correr `npm run build`/`next start` con el `npm run dev` del puerto 3000 activo (comparten `.next` y lo corrompe). `next.config.ts` ahora lee `NEXT_DIST_DIR`; para probar en paralelo usar `NEXT_DIST_DIR=.next-test npm run build && NEXT_DIST_DIR=.next-test npx next start -p 3123` (`.next-test` está en `.gitignore`).
+- Pendiente de esta línea: sumar proveedores "a pedido" de verdad requiere implementar su env/config (hoy sólo se registra el pedido). Panel admin para ver `ProviderRequest` de todos los usuarios.
+
+## Sesión 3 — Design.md, sin emojis y OpenCode Go vs Zen
+
+- **`Design.md`** en la raíz: guía de diseño viva. Regla nº 1: prohibido usar emojis como diseño en la UI/copy. Se reemplazan por SVG (`src/components/icons.tsx`: `CheckIcon`, `ArrowRightIcon`, `DownloadIcon`, `RefreshIcon`, `PlayIcon`, `StopIcon`, `AlertIcon`, `AgentIcon`). Banderas de país eliminadas de `REGIONS` (`flag` ya no existe).
+- Limpieza de emojis/símbolos en toda la UI: landing, dashboard (`Hola, X` sin 👋, empty state con `AgentIcon`), wizard (`✅`/`🚀`/`✓` → SVG), detalle de agente (`▶ ■ ↻ ↓ ⚠ ●` → SVG), soporte (`🚀` fuera).
+- **OpenCode se dividió en dos proveedores** (investigado en docs oficiales de `opencode.ai/docs/console`):
+  - `opencode-go` — "OpenCode Go": suscripción $10/mes, **sí tiene API**: Personal API key o service account key (`oc_sk_…`) del workspace suscripto a Go. Base URL OpenAI-compatible: `https://opencode.ai/inference/go/openai/v1`. Requiere header `x-opencode-session` (Hermes ≥ v0.21.6 y OpenClaw actual lo envían; PicoClaw/ZeroClaw puede fallar). Hay aviso en el wizard al elegirlo.
+  - `opencode-zen` — "OpenCode Zen" (hoy OpenCode Console): pay-as-you-go contra el saldo del workspace. Misma key `oc_sk_…`. Base URL: `https://opencode.ai/inference/openai/v1`.
+  - Las keys se crean en Console → Account → Personal API keys (no en el CLI). Los modelos `-free` sólo funcionan desde el cliente OpenCode (403 en otros harnesses): no se listan.
+  - `config-generator.ts` arma `OPENCODE_API_KEY`, `OPENAI_API_KEY`, `OPENAI_BASE_URL` según el proveedor. Prefijo de key validado: `oc_sk_`.
+- `next.config.ts` sigue usando `NEXT_DIST_DIR` para testear sin pisar `.next` del dev. Build verificado con `NEXT_DIST_DIR=.next-test`.
+- Inputs de secretos del wizard (API key y token de canal) tienen botón de ojo (`EyeIcon`/`EyeOffIcon`) para mostrar/ocultar lo pegado. Documentado en `Design.md`.
+- Copy del checkbox "Delegar tareas de código a OpenCode" ampliado: explica que OpenCode es un harness específico de código y suele rendir mejor que el harness orquestador, y que el agente no edita archivos por su cuenta (worker aislado + resumen final).
+- Wizard paso 2 reordenado: "Los más populares" (6 cards) → sección propia "API key de {proveedor}" → input "¿Usás otro proveedor?" → colapsable "Ver más proveedores" → sección propia "Modelo" (al final). API key y Modelo no comparten fila.
+
+## Sesión 4 — Docker Sandboxes, VMs vs contenedores y alcance del deploy demo
+
+Contexto investigado (nov-2026) para decidir arquitectura de aislamiento. **No se implementa ahora, queda anotado.**
+
+- Docker rebrand (19-nov-2026, "Built to Run on Trust", Moby nuevo): mensaje "los contenedores aíslan workloads; los agentes son actores". Los contenedores NO desaparecen; para agentes empujan **Docker Sandboxes**.
+- **Docker Sandboxes** (lanza ene-2026; microVM desde abr-2026; Cloud Sandboxes sep-2026): una **microVM por sesión de agente**, kernel propio, Docker Engine privado adentro (sin montar `/var/run/docker.sock` ni privileged), red saliente por proxy del host con política deny-by-default, inyección de credenciales desde el host (la key real no entra a la VM), workspace montado read-write o clone mode, `sbx run claude|opencode|...`. Hipervisor propio sobre Hypervisor.framework / WHP / KVM.
+- Caveats: el VMM de Docker es nuevo y sin auditoría independiente; el workspace compartido sigue siendo canal de ataque (git hooks, Makefile, scripts de `package.json`); la política de red es tan buena como se configure. Clientes: Claude Code, Codex, OpenCode, Copilot, Gemini CLI, Docker Agent, OpenClaw, NanoClaw.
+- **Regla de arquitectura que adoptamos**: "Sandboxeá al agente (VM/microVM), containerizá lo que corre adentro".
+  - Landing/panel, gateway, CI → contenedores (barato, denso, ecosistema).
+  - Agente que ejecuta bash, instala paquetes y lee input no confiable → frontera externa VM/microVM + contenedor read-only adentro (`cap_drop`, `no-new-privileges`, sin Docker socket, `/data` único volumen, worker OpenCode aislado) + egress restringido + healthcheck/rollback.
+- **Estado actual de la infra real**: 1 VM por agente en Hetzner (`cax11` Lite/Pro, `cax21` Power) con contenedores adentro → para Hermes/OpenClaw ya cumple "VM por agente". Si se densifica Lite (20–40 contenedores por nodo para margen >90%), se pierde el aislamiento por kernel/daemon; la versión correcta sería **microVM por agente** (Firecracker / Kata / Cloud Hypervisor) o Docker Sandboxes/Cloud Sandboxes en nodos grandes.
+- **Deploy demo = 100% simulado** (aclarado con Nelson): el botón "Desplegar" NO levanta VPS, contenedor, ni valida la API key; tampoco conecta Telegram/WhatsApp. Solo crea el registro en SQLite, factura simulada, y anima 6 pasos por timestamp. Lo único real hoy es la config generada y descargable (compose, `.env`, cloud-init, Terraform) y la lógica de auth/billing/tickets/DB.
+- **Ideas pendientes (no hechas, para cuando se retome)**:
+  1. `DEPLOY_MODE=local-docker`: que "Desplegar" cree de verdad un contenedor de prueba en la Mac con el `docker-compose.yml` generado (imagen dummy con `/health`, volumen, env, labels `agent_id`), visible con `docker ps`, y que "Detener/Reiniciar/Eliminar" ejecute `docker compose stop/restart/down`. No habilita Telegram real salvo que se corra un harness real con token real.
+  2. Sandbox local con `sbx run opencode` para el desarrollo de Nelson (no correr OpenCode directo en el host).
+  3. Deploy real de un agente de prueba en Oracle Always Free (o Hetzner ~€4, destruir después) con imagen real del harness (build desde upstream) + token de Telegram real de @BotFather → ahí sí se prueba Telegram end-to-end.
+  4. A futuro: microVM por agente para planes Lite densificados / sandbox de código OpenCode (microVM efímera por tarea).
+
+## Próximos pasos (post-MVP)
+
+1. Deploy real: implementar `TerraformProvisioner` (llamada a GitHub Actions `repository_dispatch` → `terraform apply`) detrás de la misma interfaz que el provisioner simulado; `DEPLOY_MODE=live`.
+2. Imágenes Docker reales de cada harness + smoke test en CI y tags por versión exacta.
+3. Gateway LiteLLM propio para créditos con límites por `org_id`/`agent_id` y facturación.
+4. Pagos reales: Stripe / Lemon Squeezy / Mercado Pago (webhook → provisionamiento).
+5. Migrar DB a Turso o Neon para producción; setear `APP_SECRET` fuerte.
+6. Delegación OpenCode real (skill + wrapper con timeout y webhook de retorno).
+7. Panel admin (ver todos los clientes, nodos, capacidad por servidor).
+8. Enterprise: multi-agente por empresa, VPC dedicada, dashboard de gasto consolidado.
+
+## Credenciales demo
+
+- `demo@agentfactory.dev` / `demo1234` (seed). Cualquier registro nuevo también sirve.
+- Deploy simulado: ~13 s (6 pasos × 2.2 s). Se avanza al consultar la API/página.

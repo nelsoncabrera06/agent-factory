@@ -1,0 +1,129 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  company      String?
+  creditsCents Int       @default(0)
+  createdAt    DateTime  @default(now())
+  agents       Agent[]
+  sessions     Session[]
+  invoices     Invoice[]
+  tickets      Ticket[]
+  ledger       LedgerEntry[]
+  providerRequests ProviderRequest[]
+}
+
+model Session {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Agent {
+  id                String       @id @default(cuid())
+  userId            String
+  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name              String
+  harness           String       // picoclaw | zeroclaw | openclaw | hermes
+  planTier          String       // lite | pro | power
+  status            String       @default("queued") // queued | provisioning | running | stopped | failed
+  deployStep        Int          @default(0)
+  deployStartedAt   DateTime     @default(now())
+  modelProvider     String       // openrouter | deepseek | google | openai | anthropic | credits
+  modelId           String
+  apiKeyEnc         String?
+  apiKeyHint        String?
+  channel           String       // telegram | whatsapp | discord | none
+  channelTokenEnc   String?
+  region            String       // hetzner-fsn1 | hetzner-nbg1 | hetzner-hel1 | oracle-arm
+  serverType        String       @default("cax11")
+  imageTag          String       @default("latest")
+  monthlyPriceCents Int
+  opencodeEnabled   Boolean      @default(true)
+  notes             String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  events            AgentEvent[]
+  invoices          Invoice[]
+
+  @@index([userId])
+}
+
+model AgentEvent {
+  id        String   @id @default(cuid())
+  agentId   String
+  agent     Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  level     String   @default("info") // info | success | warn | error
+  message   String
+  createdAt DateTime @default(now())
+
+  @@index([agentId])
+}
+
+model Invoice {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agentId     String?
+  agent       Agent?   @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  number      String   @unique
+  description String
+  amountCents Int
+  status      String   @default("paid") // paid | open | void
+  period      String
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Ticket {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject   String
+  body      String
+  status    String   @default("open") // open | resolved
+  reply     String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model LedgerEntry {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String   // topup | usage | refund
+  amountCents Int
+  description String
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+}
+
+model ProviderRequest {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  providerName String
+  modelId      String?
+  harness      String?
+  agentName    String?
+  notes        String?
+  status       String   @default("pending") // pending | added | rejected
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+}

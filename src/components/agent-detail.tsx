@@ -1,0 +1,425 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  CHANNELS,
+  DEPLOY_STEPS,
+  HARNESSES,
+  PROVIDERS,
+  REGIONS,
+  STEP_MS,
+  formatMoney,
+  type ChannelId,
+  type HarnessId,
+} from "@/lib/catalog";
+import { HarnessPill, StatusBadge } from "./status-badge";
+import { AlertIcon, CheckIcon, DownloadIcon, PlayIcon, RefreshIcon, StopIcon } from "./icons";
+
+export interface AgentDetailData {
+  id: string;
+  name: string;
+  harness: string;
+  planTier: string;
+  status: string;
+  modelProvider: string;
+  modelId: string;
+  channel: string;
+  region: string;
+  serverType: string;
+  imageTag: string;
+  monthlyPriceCents: number;
+  opencodeEnabled: boolean;
+  notes: string | null;
+  apiKeyHint: string | null;
+  deployStartedAt: string;
+  createdAt: string;
+}
+
+export interface AgentEventData {
+  id: string;
+  level: string;
+  message: string;
+  createdAt: string;
+}
+
+interface ConfigBundle {
+  dockerCompose: string;
+  envFile: string;
+  cloudInit: string;
+  terraformCmd: string;
+  agentRunCmd: string;
+}
+
+const TABS = [
+  { id: "compose", label: "docker-compose.yml" },
+  { id: "env", label: ".env" },
+  { id: "cloudinit", label: "cloud-init" },
+  { id: "terraform", label: "Terraform" },
+  { id: "opencode", label: "OpenCode (delegación)" },
+] as const;
+
+type TabId = (typeof TABS)[number]["id"];
+
+export function AgentDetail({ initialAgent, initialEvents }: { initialAgent: AgentDetailData; initialEvents: AgentEventData[] }) {
+  const router = useRouter();
+  const [agent, setAgent] = useState(initialAgent);
+  const [events, setEvents] = useState(initialEvents);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState<TabId>("compose");
+  const [config, setConfig] = useState<ConfigBundle | null>(null);
+  const [configLoading, setConfigLoading] = useState(false);
+  const [copied, setCopied] = useState("");
+  const [selectedModel, setSelectedModel] = useState(initialAgent.modelId);
+  const [savingModel, setSavingModel] = useState(false);
+  const logRef = useRef<HTMLDivElement>(null);
+
+  const harness = HARNESSES[agent.harness as HarnessId] ?? HARNESSES.picoclaw;
+  const provider = PROVIDERS[agent.modelProvider];
+  const channel = CHANNELS[agent.channel as ChannelId] ?? CHANNELS.none;
+  const region = REGIONS.find((r) => r.id === agent.region);
+  const steps = DEPLOY_STEPS[agent.harness as HarnessId] ?? DEPLOY_STEPS.picoclaw;
+  const pending = agent.status === "queued" || agent.status === "provisioning";
+
+  const elapsed = Math.max(0, Date.now() - new Date(agent.deployStartedAt).getTime());
+  const percent =
+    agent.status === "running" || agent.status === "stopped"
+      ? 100
+      : Math.min(97, Math.max(3, Math.round((elapsed / (steps.length * STEP_MS)) * 100)));
+  const completedSteps = agent.status === "running" || agent.status === "stopped" ? steps.length : Math.max(0, Math.min(steps.length - 1, Math.floor(elapsed / STEP_MS)));
+
+  const refresh = useCallback(async () => {
+    const res = await fetch(`/api/agents/${agent.id}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    setAgent((prev) => ({ ...prev, ...data.agent }));
+    setEvents(data.events);
+    if (data.agent.status !== "queued" && data.agent.status !== "provisioning") {
+      router.refresh();
+    }
+  }, [agent.id, router]);
+
+  useEffect(() => {
+    if (!pending) return;
+    const t = setInterval(refresh, 1000);
+    return () => clearInterval(t);
+  }, [pending, refresh]);
+
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
+  }, [events.length]);
+
+  useEffect(() => {
+    let cancel = false;
+    setConfigLoading(true);
+    fetch(`/api/agents/${agent.id}/config`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancel && d) setConfig(d);
+      })
+      .catch(() => {})
+      .finally(() => !cancel && setConfigLoading(false));
+    return () => {
+      cancel = true;
+    };
+  }, [agent.id]);
+
+  async function act(action: "start" | "stop" | "restart") {
+    setError("");
+    setBusy(action);
+    try {
+      const res = await fetch(`/api/agents/${agent.id}/action`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "No se pudo ejecutar la acción");
+        return;
+      }
+      await refresh();
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm(`¿Eliminar "${agent.name}"? Se borra el servidor y el volumen /data. No se puede deshacer.`)) return;
+    setError("");
+    setBusy("delete");
+    try {
+      const res = await fetch(`/api/agents/${agent.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error ?? "No se pudo eliminar");
+        setBusy("");
+        return;
+      }
+      router.push("/dashboard/agents");
+      router.refresh();
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function saveModel() {
+    if (selectedModel === agent.modelId) return;
+    setError("");
+    setSavingModel(true);
+    try {
+      const res = await fetch(`/api/agents/${agent.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ modelId: selectedModel }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "No se pudo cambiar el modelo");
+        return;
+      }
+      setAgent((prev) => ({ ...prev, modelId: data.agent.modelId }));
+      await refresh();
+    } finally {
+      setSavingModel(false);
+    }
+  }
+
+  async function copy(label: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(label);
+      setTimeout(() => setCopied(""), 1500);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const configText = config
+    ? {
+        compose: config.dockerCompose,
+        env: config.envFile,
+        cloudinit: config.cloudInit,
+        terraform: config.terraformCmd,
+        opencode: config.agentRunCmd,
+      }[tab]
+    : "";
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link href="/dashboard/agents" className="text-sm text-zinc-500 hover:text-zinc-300">← Agentes</Link>
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl font-semibold tracking-tight text-white">{agent.name}</h1>
+              <StatusBadge status={agent.status} pulse />
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <HarnessPill harness={agent.harness} />
+              <span className="rounded-full border border-white/8 bg-white/[0.03] px-2.5 py-0.5 text-xs text-zinc-400">
+                {provider?.name ?? agent.modelProvider} · <span className="font-mono text-[11px]">{agent.modelId}</span>
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {agent.status === "running" && (
+              <>
+                <button className="btn btn-ghost" onClick={() => act("restart")} disabled={!!busy}>
+                  <RefreshIcon className="h-4 w-4" />
+                  {busy === "restart" ? "Reiniciando…" : "Reiniciar"}
+                </button>
+                <button className="btn btn-ghost" onClick={() => act("stop")} disabled={!!busy}>
+                  <StopIcon className="h-4 w-4" />
+                  {busy === "stop" ? "Deteniendo…" : "Detener"}
+                </button>
+              </>
+            )}
+            {agent.status === "stopped" && (
+              <>
+                <button className="btn btn-primary" onClick={() => act("start")} disabled={!!busy}>
+                  <PlayIcon className="h-4 w-4" />
+                  {busy === "start" ? "Iniciando…" : "Iniciar"}
+                </button>
+                <button className="btn btn-ghost" onClick={() => act("restart")} disabled={!!busy}>
+                  <RefreshIcon className="h-4 w-4" />
+                  Recrear contenedor
+                </button>
+              </>
+            )}
+            {!pending && (
+              <button className="btn btn-danger" onClick={remove} disabled={!!busy}>
+                {busy === "delete" ? "Eliminando…" : "Eliminar"}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</div>
+      )}
+
+      {/* DEPLOY PROGRESS */}
+      {pending && (
+        <section className="card border-violet-500/30 bg-violet-500/[0.05] p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-white">Desplegando {harness.name}…</h2>
+              <p className="mt-0.5 text-xs text-zinc-400">
+                Terraform → cloud-init → Docker → healthcheck. No cierres esta pestaña si querés verlo en vivo (igual sigue solo).
+              </p>
+            </div>
+            <span className="font-mono text-lg font-semibold text-violet-200">{percent}%</span>
+          </div>
+          <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-white/8">
+            <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-400 transition-all duration-700" style={{ width: `${percent}%` }} />
+          </div>
+          <ol className="mt-5 space-y-2.5">
+            {steps.map((s, i) => {
+              const done = i < completedSteps || agent.status === "running";
+              const current = i === completedSteps && agent.status !== "running";
+              const label = s.replace("{image}", `${harness.image}:${agent.imageTag}`);
+              return (
+                <li key={s} className="flex items-start gap-2.5 text-sm">
+                  <span
+                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                      done ? "bg-emerald-500/25 text-emerald-300" : current ? "bg-violet-500/25 text-violet-200" : "bg-white/8 text-zinc-600"
+                    }`}
+                  >
+                    {done ? <CheckIcon className="h-3 w-3" /> : current ? <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-violet-300" /> : i + 1}
+                  </span>
+                  <span className={done ? "text-zinc-300" : current ? "font-medium text-white" : "text-zinc-600"}>{label}</span>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
+
+      {/* INFO GRID */}
+      <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
+        <section className="card p-5">
+          <h2 className="text-base font-semibold text-white">Detalles</h2>
+          <dl className="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+            <Info k="Plan" v={`${harness.tier[0].toUpperCase()}${harness.tier.slice(1)} · ${formatMoney(agent.monthlyPriceCents)}/mes`} />
+            <Info k="Recursos" v={`${harness.vcpu} vCPU · ${harness.memoryMb} MB · ${harness.diskGb} GB`} />
+            <Info k="Región" v={region?.label ?? agent.region} />
+            <Info k="Tipo de servidor" v={agent.serverType} mono />
+            <Info k="Imagen" v={`${harness.image}:${agent.imageTag}`} mono />
+            <Info k="Canal" v={channel.name} />
+            <Info k="API key" v={agent.apiKeyHint ?? "—"} mono />
+            <Info k="Registro" v={new Date(agent.createdAt).toLocaleDateString("es-AR", { day: "2-digit", month: "short", year: "numeric" })} />
+            <Info k="OpenCode" v={agent.opencodeEnabled ? "Delegación activa" : "No incluido"} />
+            <Info k="Runtime" v="Read-only · /data persistente" />
+          </dl>
+          {agent.notes && <p className="mt-4 rounded-lg border border-white/5 bg-white/[0.02] p-3 text-sm text-zinc-400">{agent.notes}</p>}
+
+          {agent.status !== "queued" && agent.status !== "provisioning" && provider && provider.models.length > 0 && (
+            <div className="mt-5 border-t border-white/5 pt-4">
+              <label className="mb-1.5 block text-xs font-medium text-zinc-400">Cambiar modelo (en caliente, sin reinstalar)</label>
+              <div className="flex flex-wrap gap-2">
+                <select className="input max-w-xs flex-1" value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)}>
+                  {!provider.models.some((m) => m.id === agent.modelId) && (
+                    <option value={agent.modelId}>{agent.modelId} (actual)</option>
+                  )}
+                  {provider.models.map((m) => (
+                    <option key={m.id} value={m.id}>{m.label} — {m.id}</option>
+                  ))}
+                </select>
+                <button className="btn btn-ghost" onClick={saveModel} disabled={savingModel || selectedModel === agent.modelId}>
+                  {savingModel ? "Guardando…" : "Aplicar"}
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="card flex flex-col p-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-white">Log de eventos</h2>
+            <span className="text-xs text-zinc-500">{events.length} eventos</span>
+          </div>
+          <div ref={logRef} className="scroll-thin mt-4 max-h-80 min-h-[140px] flex-1 space-y-2.5 overflow-y-auto pr-1">
+            {events.map((e) => (
+              <div key={e.id} className="flex gap-2.5 text-xs">
+                <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${e.level === "success" ? "bg-emerald-400" : e.level === "warn" ? "bg-amber-400" : e.level === "error" ? "bg-red-400" : "bg-zinc-500"}`} />
+                <div className="min-w-0">
+                  <p className="text-zinc-300">{e.message}</p>
+                  <p className="mt-0.5 font-mono text-[10px] text-zinc-600">
+                    {new Date(e.createdAt).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      {/* CONFIG */}
+      <section className="card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 px-5 py-4">
+          <div>
+            <h2 className="text-base font-semibold text-white">Configuración generada</h2>
+            <p className="mt-0.5 text-xs text-zinc-500">Lo mismo que usa el provisioner para levantar tu agente. Llevátelo a donde quieras.</p>
+          </div>
+          <div className="flex gap-2">
+            <a className="btn btn-ghost text-xs" href={`/api/agents/${agent.id}/config?file=compose`}>
+              <DownloadIcon className="h-3.5 w-3.5" /> docker-compose
+            </a>
+            <a className="btn btn-ghost text-xs" href={`/api/agents/${agent.id}/config?file=cloud-init`}>
+              <DownloadIcon className="h-3.5 w-3.5" /> cloud-init
+            </a>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-1 border-b border-white/5 px-3 py-2">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                tab === t.id ? "bg-violet-500/15 text-violet-200" : "text-zinc-500 hover:bg-white/5 hover:text-zinc-300"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="relative">
+          <button
+            className="btn btn-ghost absolute right-3 top-3 z-10 px-2.5 py-1 text-[11px]"
+            onClick={() => configText && copy(tab, configText)}
+            disabled={!configText}
+          >
+            {copied === tab ? "¡Copiado!" : "Copiar"}
+          </button>
+          {configLoading && !config ? (
+            <div className="p-5 font-mono text-xs text-zinc-500">Generando configuración…</div>
+          ) : (
+            <pre className="scroll-thin max-h-[420px] overflow-auto p-5 pr-16 font-mono text-[12px] leading-relaxed text-zinc-300">
+              {configText || "—"}
+            </pre>
+          )}
+        </div>
+        {tab === "env" && (
+          <p className="border-t border-white/5 bg-amber-500/[0.06] px-5 py-2.5 text-xs text-amber-200/80">
+            <span className="inline-flex items-center gap-1.5">
+              <AlertIcon className="h-4 w-4 shrink-0" /> Este archivo contiene tus claves descifradas. Tratalo como un secreto.
+            </span>
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function Info({ k, v, mono = false }: { k: string; v: string; mono?: boolean }) {
+  return (
+    <div>
+      <dt className="text-xs text-zinc-500">{k}</dt>
+      <dd className={`mt-0.5 break-words text-zinc-200 ${mono ? "font-mono text-[12px]" : ""}`}>{v}</dd>
+    </div>
+  );
+}

@@ -1,0 +1,16 @@
+#cloud-config
+package_update: true
+packages: [docker.io, docker-compose-v2, git, curl]
+write_files:
+  - path: /opt/agent/.env
+    permissions: "0600"
+    content: |
+${indent(6, env_content)}
+  - path: /opt/agent/docker-compose.yml
+    permissions: "0600"
+    content: |
+${indent(6, compose_content)}
+runcmd:
+  - systemctl enable --now docker
+  - cd /opt/agent && docker compose up -d
+  - echo "af oracle free ${harness} (${image}) listo" > /var/log/af-bootstrap.log

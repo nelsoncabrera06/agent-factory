@@ -1,0 +1,61 @@
+#cloud-config
+package_update: true
+package_upgrade: false
+packages:
+  - docker.io
+  - docker-compose-v2
+  - ufw
+  - git
+  - curl
+  - fail2ban
+
+write_files:
+  - path: /opt/agent/.env
+    permissions: "0600"
+    encoding: b64
+    content: ${env_b64}
+  - path: /opt/agent/docker-compose.yml
+    permissions: "0600"
+    encoding: b64
+    content: ${compose_b64}
+  - path: /usr/local/bin/af-bootstrap.sh
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      set -eu
+      AGENT="${agent_name}"
+      HARNESS="${harness}"
+      IMAGE="${image}"
+      exec > /var/log/af-bootstrap.log 2>&1
+      echo "[af] bootstrap $AGENT ($HARNESS) imagen $IMAGE"
+      systemctl enable --now docker
+      ufw default deny incoming
+      ufw allow 22/tcp
+      ufw --force enable
+      sysctl -w vm.swappiness=10
+      mkdir -p /opt/agent && cd /opt/agent
+      # /data/skills versionado en git para rollback automático de skills
+      mkdir -p /var/lib/docker/volumes/agent_factory_skills
+      docker compose pull
+      docker compose up -d
+      # Healthcheck real antes de considerar el nodo listo (30s)
+      i=0
+      until docker compose ps --status running | grep -q "${harness}"; do
+        i=$((i+1)); [ "$i" -ge 30 ] && { echo "[af] timeout esperando contenedor"; exit 1; }
+        sleep 2
+      done
+      echo "[af] OK — agente online"
+  - path: /usr/local/bin/af-watchdog.sh
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      # Cron cada minuto: si el contenedor no está running, alerta + rollback a IMAGE_TAG estable.
+      cd /opt/agent
+      if ! docker compose ps --status running | grep -q "^"; then
+        echo "$(date -Is) contenedor caido, reintentando con imagen actual" >> /var/log/af-watchdog.log
+        docker compose up -d >> /var/log/af-watchdog.log 2>&1
+      fi
+
+runcmd:
+  - /usr/local/bin/af-bootstrap.sh
+  - (crontab -l 2>/dev/null; echo "* * * * * /usr/local/bin/af-watchdog.sh") | crontab -

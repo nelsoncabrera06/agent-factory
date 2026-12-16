@@ -1,0 +1,85 @@
+name: provision-agent
+
+# Flujo "pum en 2 minutos": se dispara por workflow_dispatch (manual o desde el backend
+# con repository_dispatch / API de GitHub) y aplica Terraform para UN agente.
+on:
+  workflow_dispatch:
+    inputs:
+      agent_id:
+        description: "ID del agente en Agent Factory"
+        required: true
+      agent_name:
+        description: "Nombre legible"
+        required: true
+      harness:
+        description: "picoclaw | zeroclaw | openclaw | hermes"
+        required: true
+      image:
+        description: "Imagen OCI con tag exacto"
+        required: true
+      server_type:
+        description: "cax11 | cax21"
+        default: "cax11"
+      location:
+        description: "fsn1 | nbg1 | hel1"
+        default: "fsn1"
+  repository_dispatch:
+    types: [provision-agent]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: provision-${{ github.event.inputs.agent_id || github.event.client_payload.agent_id }}
+  cancel-in-progress: false
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+      TF_IN_AUTOMATION: "true"
+      AGENT_ID: ${{ github.event.inputs.agent_id || github.event.client_payload.agent_id }}
+      AGENT_NAME: ${{ github.event.inputs.agent_name || github.event.client_payload.agent_name }}
+      HARNESS: ${{ github.event.inputs.harness || github.event.client_payload.harness }}
+      IMAGE: ${{ github.event.inputs.image || github.event.client_payload.image }}
+      SERVER_TYPE: ${{ github.event.inputs.server_type || github.event.client_payload.server_type || 'cax11' }}
+      LOCATION: ${{ github.event.inputs.location || github.event.client_payload.location || 'fsn1' }}
+      PLAN_MEMORY_MB: ${{ github.event.inputs.plan_memory_mb || github.event.client_payload.plan_memory_mb || 512 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: Escribir .env y compose del agente
+        env:
+          ENV_CONTENT: ${{ secrets.AGENT_ENV_FILE }}
+          COMPOSE_CONTENT: ${{ secrets.AGENT_COMPOSE_FILE }}
+        run: bash infra/scripts/render-agent-files.sh
+
+      - name: Terraform apply
+        working-directory: infra/terraform/hetzner
+        run: |
+          terraform init -input=false
+          terraform apply -auto-approve -input=false \
+            -var="hcloud_token=$HCLOUD_TOKEN" \
+            -var="agent_id=$AGENT_ID" \
+            -var="agent_name=$AGENT_NAME" \
+            -var="harness=$HARNESS" \
+            -var="image=$IMAGE" \
+            -var="server_type=$SERVER_TYPE" \
+            -var="location=$LOCATION" \
+            -var="plan_memory_mb=$PLAN_MEMORY_MB" \
+            -var="ssh_public_key=${{ secrets.OPERATOR_SSH_PUBLIC_KEY }}" \
+            -var="env_file_content=$(cat /tmp/af-agent/.env)" \
+            -var="compose_file_content=$(cat /tmp/af-agent/docker-compose.yml)"
+
+      - name: Resumen
+        working-directory: infra/terraform/hetzner
+        run: |
+          echo "### Agente $AGENT_NAME ($HARNESS) desplegado" >> "$GITHUB_STEP_SUMMARY"
+          echo "- IP: $(terraform output -raw ipv4)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Imagen: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
