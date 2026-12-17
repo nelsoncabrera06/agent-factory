@@ -2,6 +2,7 @@ import "server-only";
 import type { Agent } from "@prisma/client";
 import { prisma } from "./db";
 import { isLocalDockerMode, localDeployExists } from "./local-docker";
+import { isGcpMode } from "./gcp-provisioner";
 import {
   CHANNELS,
   DEPLOY_STEPS,
@@ -31,6 +32,8 @@ export function progressPercent(agent: Pick<Agent, "harness" | "status" | "deplo
  * En producción se reemplaza por el disparador real de Terraform/Actions.
  */
 export async function syncAgent(agent: Agent): Promise<Agent> {
+  // En GCP el estado lo actualiza el deploy asíncrono (launchGcpDeploy): no simular.
+  if (isGcpMode()) return agent;
   if (isLocalDockerMode()) {
     // En local-docker todo agente corriendo/detenido debe tener su deploy real en disco.
     // Los agentes demo del seed no lo tienen: se marcan como fallidos una sola vez.

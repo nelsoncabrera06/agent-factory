@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { hintSecret, encryptSecret } from "@/lib/crypto";
-import { CHANNELS, DEPLOY_STEPS, HARNESSES, LOCAL_REGION_ID, PROVIDERS, REGIONS, SUPPORTED_PROVIDER_IDS, type ChannelId, type HarnessId } from "@/lib/catalog";
+import { CHANNELS, DEPLOY_STEPS, GCP_DEFAULT_REGION_ID, HARNESSES, LOCAL_REGION_ID, PROVIDERS, REGIONS, SUPPORTED_PROVIDER_IDS, type ChannelId, type HarnessId } from "@/lib/catalog";
 import { syncAgents } from "@/lib/provisioner";
 import { allocateLocalPort, containerName, deployLocalAgent, getZeroClawPairingCode, isLocalDockerMode, localImageFor, localImageForAgent } from "@/lib/local-docker";
+import { gcpSupportedHarness, isGcpMode, launchGcpDeploy } from "@/lib/gcp-provisioner";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 
 export async function GET() {
@@ -29,8 +30,10 @@ export async function POST(req: Request) {
     const providerId = str(body.modelProvider, 20);
     const modelId = str(body.modelId, 120);
     const channelId = (str(body.channel, 20) || "none") as ChannelId;
-    const requestLocalMode = isLocalDockerMode();
-    const regionId = str(body.region, 30) || (requestLocalMode ? LOCAL_REGION_ID : "hetzner-fsn1");
+    const localMode = isLocalDockerMode();
+    const gcpMode = isGcpMode();
+    const regionId =
+      str(body.region, 30) || (localMode ? LOCAL_REGION_ID : gcpMode ? GCP_DEFAULT_REGION_ID : "hetzner-fsn1");
     const apiKey = str(body.apiKey, 300);
     const channelToken = str(body.channelToken, 300);
     const notes = str(body.notes, 500);
@@ -39,9 +42,11 @@ export async function POST(req: Request) {
 
     const harness = HARNESSES[harnessId];
     if (!harness) return fail("Harness inválido");
-    const localMode = isLocalDockerMode();
     if (localMode && !localImageFor(harness.id)) {
       return fail(`En modo local-docker por ahora solo está la imagen real de PicoClaw. Elegí PicoClaw o volvé a DEPLOY_MODE=demo.`);
+    }
+    if (gcpMode && !gcpSupportedHarness(harness.id)) {
+      return fail("En modo GCP (e2-micro, 1 GB RAM) por ahora solo están soportados PicoClaw y ZeroClaw.");
     }
     if (!name || name.length < 2) return fail("Ponele un nombre al agente");
     const provider = PROVIDERS[providerId];
@@ -57,6 +62,9 @@ export async function POST(req: Request) {
       // Wizard viejo en caché o cliente que manda región cloud: en modo local
       // el deploy siempre va a Docker local.
       region = REGIONS.find((r) => r.id === LOCAL_REGION_ID) ?? region;
+    }
+    if (gcpMode && region.provider !== "gcp") {
+      region = REGIONS.find((r) => r.id === GCP_DEFAULT_REGION_ID) ?? region;
     }
 
     const isKnownModel = provider.models.some((m) => m.id === modelId);
@@ -82,7 +90,7 @@ export async function POST(req: Request) {
         name,
         harness: harness.id,
         planTier: harness.tier,
-        status: "queued",
+        status: gcpMode ? "provisioning" : "queued",
         deployStartedAt: new Date(),
         deployStep: 0,
         modelProvider: provider.id,
@@ -93,10 +101,10 @@ export async function POST(req: Request) {
         channelTokenEnc: channelToken ? encryptSecret(channelToken) : null,
         region: region.id,
         serverType: harness.serverType,
-        imageTag: "latest",
+        imageTag: gcpMode ? (harness.id === "zeroclaw" ? "0.9.1" : "0.3.1") : "latest",
         monthlyPriceCents: harness.priceCents,
-        // En local-docker todavía no existe la imagen del worker OpenCode.
-        opencodeEnabled: localMode ? false : opencodeEnabled,
+        // En local-docker/GCP todavía no existe la imagen del worker OpenCode.
+        opencodeEnabled: localMode || gcpMode ? false : opencodeEnabled,
         webLauncher,
         webPort,
         notes: notes || null,
@@ -186,6 +194,19 @@ export async function POST(req: Request) {
         include: { events: { orderBy: { createdAt: "asc" } } },
       });
       return ok({ agent: failed }, 201);
+    }
+
+    if (gcpMode) {
+      // Deploy real asíncrono: el detalle hace polling de GET /api/agents/[id].
+      await prisma.agentEvent.create({
+        data: {
+          agentId: agent.id,
+          level: "info",
+          message: `Modo GCP: deploy real en VM e2-micro (${region.label}, imagen ${harness.image}:${agent.imageTag}).`,
+        },
+      });
+      void launchGcpDeploy(agent.id);
+      return ok({ agent }, 201);
     }
 
     return ok({ agent }, 201);

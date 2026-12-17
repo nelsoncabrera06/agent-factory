@@ -33,6 +33,9 @@ export interface AgentDetailData {
   opencodeEnabled: boolean;
   webLauncher: boolean;
   webPort: number | null;
+  publicIp: string | null;
+  webUrl: string | null;
+  pairingCode: string | null;
   notes: string | null;
   apiKeyHint: string | null;
   deployStartedAt: string;
@@ -84,7 +87,11 @@ export function AgentDetail({
   const [copied, setCopied] = useState("");
   const [selectedModel, setSelectedModel] = useState(initialAgent.modelId);
   const [savingModel, setSavingModel] = useState(false);
-  const [pairingCode, setPairingCode] = useState<string | null>(initialPairingCode);
+  const [pairingCode, setPairingCode] = useState<string | null>(initialPairingCode ?? initialAgent.pairingCode ?? null);
+
+  useEffect(() => {
+    if (agent.pairingCode) setPairingCode(agent.pairingCode);
+  }, [agent.pairingCode]);
   const logRef = useRef<HTMLDivElement>(null);
 
   const harness = HARNESSES[agent.harness as HarnessId] ?? HARNESSES.picoclaw;
@@ -236,17 +243,15 @@ export function AgentDetail({
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {agent.status === "running" && agent.webLauncher && agent.webPort && (
-              <>
-                <a
-                  className="btn btn-primary"
-                  href={`http://localhost:${agent.webPort}/`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Abrir webchat ↗
-                </a>
-              </>
+            {agent.status === "running" && (agent.webUrl || (agent.webLauncher && agent.webPort)) && (
+              <a
+                className="btn btn-primary"
+                href={agent.webUrl ?? `http://localhost:${agent.webPort}/`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Abrir webchat ↗
+              </a>
             )}
             {agent.status === "running" && (
               <>
@@ -311,7 +316,15 @@ export function AgentDetail({
             <button
               type="button"
               className="btn btn-ghost px-3 py-1.5 text-xs"
-              onClick={() => {
+              onClick={async () => {
+                if (agent.pairingCode) {
+                  await fetch(`/api/agents/${agent.id}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ clearPairing: true }),
+                  }).catch(() => {});
+                  setAgent((prev) => ({ ...prev, pairingCode: null }));
+                }
                 setPairingCode(null);
                 router.replace(`/dashboard/agents/${agent.id}`);
               }}
@@ -371,6 +384,7 @@ export function AgentDetail({
             <Info k="Plan" v={`${harness.tier[0].toUpperCase()}${harness.tier.slice(1)} · ${formatMoney(agent.monthlyPriceCents)}/mes`} />
             <Info k="Recursos" v={`${harness.vcpu} vCPU · ${harness.memoryMb} MB · ${harness.diskGb} GB`} />
             <Info k="Región" v={region?.label ?? agent.region} />
+            {agent.publicIp && <Info k="IP pública" v={agent.publicIp} mono />}
             <Info k="Tipo de servidor" v={agent.serverType} mono />
             <Info k="Imagen" v={`${harness.image}:${agent.imageTag}`} mono />
             <Info k="Canal" v={channel.name} />

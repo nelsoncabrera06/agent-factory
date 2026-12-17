@@ -1,0 +1,27 @@
+#!/bin/bash
+# Startup script de GCE (corre como root en cada boot). Idempotente.
+set -euo pipefail
+exec > /var/log/af-bootstrap.log 2>&1
+echo "[af] bootstrap inicio $(date -Is)"
+
+if ! command -v docker >/dev/null 2>&1; then
+  apt-get update
+  DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io docker-compose-v2 ca-certificates curl git
+fi
+systemctl enable --now docker
+
+mkdir -p /opt/agent
+cat > /opt/agent/.env <<'AF_ENV_EOF'
+${env_content}
+AF_ENV_EOF
+chmod 600 /opt/agent/.env
+
+cat > /opt/agent/docker-compose.yml <<'AF_COMPOSE_EOF'
+${compose_content}
+AF_COMPOSE_EOF
+
+cd /opt/agent
+docker compose pull
+docker compose up -d
+
+echo "[af] bootstrap ${harness} (${image}) listo $(date -Is)"

@@ -1,0 +1,42 @@
+# Copiar a terraform.tfvars (gitignored) y completar. No commitear secretos.
+project_id = "agent-factory-nc-2026"
+region     = "us-central1"
+zone       = "us-central1-a"
+agent_id   = "demo0001"
+harness    = "zeroclaw"
+image      = "ghcr.io/nelsoncabrera06/agent-zeroclaw:0.9.1"
+ssh_user   = "ubuntu"
+ssh_public_key = "ssh-ed25519 AAAA... tu@email"
+ssh_source_cidr = "0.0.0.0/0"
+
+env_file_content = <<EOT
+AGENT_ID=demo0001
+MODEL_PROVIDER=opencode-go
+MODEL_ID=deepseek-v4.1-flash
+OPENCODE_API_KEY=...
+OPENAI_BASE_URL=https://opencode.ai/inference/go/openai/v1
+TELEGRAM_BOT_TOKEN=...
+TZ=America/Argentina/Buenos_Aires
+EOT
+
+compose_file_content = <<EOT
+services:
+  zeroclaw:
+    image: ghcr.io/nelsoncabrera06/agent-zeroclaw:0.9.1
+    container_name: af-zeroclaw-demo0001
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m
+    env_file:
+      - .env
+    volumes:
+      - agent_data:/data
+    mem_limit: 512m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+volumes:
+  agent_data:
+EOT

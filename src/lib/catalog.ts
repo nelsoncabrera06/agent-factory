@@ -120,11 +120,19 @@ export const PLANS: Record<PlanTier, { name: string; priceCents: number; limits:
 export interface RegionDef {
   id: string;
   label: string;
-  provider: "hetzner" | "oracle" | "local";
+  provider: "hetzner" | "oracle" | "local" | "gcp";
   note: string;
 }
 
 export const LOCAL_REGION_ID = "local-docker";
+export const GCP_DEFAULT_REGION_ID = "gcp-us-central1";
+
+/** Mapeo región de catálogo → región/zona reales de GCP. */
+export const GCP_REGION_MAP: Record<string, { region: string; zone: string }> = {
+  "gcp-us-central1": { region: "us-central1", zone: "us-central1-a" },
+  "gcp-us-west1": { region: "us-west1", zone: "us-west1-a" },
+  "gcp-us-east1": { region: "us-east1", zone: "us-east1-b" },
+};
 
 /**
  * Regiones de deploy. La primera es el Docker local de la máquina (solo disponible
@@ -132,6 +140,9 @@ export const LOCAL_REGION_ID = "local-docker";
  */
 export const REGIONS: RegionDef[] = [
   { id: LOCAL_REGION_ID, label: "Este equipo (Docker local)", provider: "local", note: "Prueba local · $0" },
+  { id: "gcp-us-central1", label: "GCP Iowa (us-central1)", provider: "gcp", note: "e2-micro Always Free" },
+  { id: "gcp-us-west1", label: "GCP Oregon (us-west1)", provider: "gcp", note: "e2-micro Always Free" },
+  { id: "gcp-us-east1", label: "GCP South Carolina (us-east1)", provider: "gcp", note: "e2-micro Always Free" },
   { id: "hetzner-fsn1", label: "Hetzner Falkenstein", provider: "hetzner", note: "Alemania · producción" },
   { id: "hetzner-nbg1", label: "Hetzner Nuremberg", provider: "hetzner", note: "Alemania · producción" },
   { id: "hetzner-hel1", label: "Hetzner Helsinki", provider: "hetzner", note: "Finlandia · producción" },

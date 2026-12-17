@@ -22,15 +22,16 @@ import {
 
 const CUSTOM_MODEL = "__custom__";
 
-export function NewAgentWizard({ localMode = false }: { localMode?: boolean }) {
+export function NewAgentWizard({ localMode = false, cloudMode = false }: { localMode?: boolean; cloudMode?: boolean }) {
   const router = useRouter();
+  const remoteMode = localMode || cloudMode;
   const [step, setStep] = useState(1);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [requestDone, setRequestDone] = useState<{ providerName: string; modelId: string } | null>(null);
 
-  const [harness, setHarness] = useState<HarnessId>(localMode ? "picoclaw" : "hermes");
+  const [harness, setHarness] = useState<HarnessId>(remoteMode ? "picoclaw" : "hermes");
   const [providerId, setProviderId] = useState("openrouter");
   const [modelId, setModelId] = useState(FEATURED_PROVIDERS.find((p) => p.id === "openrouter")!.models[0].id);
   const [customModel, setCustomModel] = useState("");
@@ -43,7 +44,7 @@ export function NewAgentWizard({ localMode = false }: { localMode?: boolean }) {
   const [name, setName] = useState("");
   const [channel, setChannel] = useState<ChannelId>("telegram");
   const [channelToken, setChannelToken] = useState("");
-  const [region, setRegion] = useState(localMode ? LOCAL_REGION_ID : "hetzner-fsn1");
+  const [region, setRegion] = useState(localMode ? LOCAL_REGION_ID : cloudMode ? "gcp-us-central1" : "hetzner-fsn1");
   const [opencodeEnabled, setOpencodeEnabled] = useState(true);
   const [webLauncher, setWebLauncher] = useState(true);
   const [notes, setNotes] = useState("");
@@ -53,7 +54,11 @@ export function NewAgentWizard({ localMode = false }: { localMode?: boolean }) {
   const provider: ProviderDef | null = isOther ? null : FEATURED_PROVIDERS.concat(MORE_PROVIDERS).find((p) => p.id === providerId) ?? null;
   const effectiveModel = isOther ? otherModel.trim() : modelId === CUSTOM_MODEL ? customModel.trim() : modelId;
   const channelDef = CHANNEL_LIST.find((c) => c.id === channel)!;
-  const regionOptions = localMode ? REGIONS.filter((r) => r.provider === "local") : REGIONS.filter((r) => r.provider !== "local");
+  const regionOptions = localMode
+    ? REGIONS.filter((r) => r.provider === "local")
+    : cloudMode
+      ? REGIONS.filter((r) => r.provider === "gcp")
+      : REGIONS.filter((r) => r.provider === "hetzner" || r.provider === "oracle");
   const regionDef = (REGIONS.find((r) => r.id === region) ?? regionOptions[0])!;
   const opencodeAvailable = harness === "openclaw" || harness === "hermes";
 
@@ -231,10 +236,15 @@ export function NewAgentWizard({ localMode = false }: { localMode?: boolean }) {
                 Modo local activo (Docker en este equipo): por ahora están las imágenes reales de PicoClaw y ZeroClaw. El contenedor se crea de verdad y podés verlo con <span className="font-mono">docker ps</span>.
               </p>
             )}
+            {cloudMode && (
+              <p className="mt-3 rounded-lg border border-violet-500/25 bg-violet-500/[0.08] px-3 py-2 text-xs text-violet-200/90">
+                Modo GCP activo: deploy real en una VM <span className="font-mono">e2-micro</span> (Always Free) con Terraform + Docker. Por ahora PicoClaw y ZeroClaw; tarda unos minutos (instala Docker en la VM).
+              </p>
+            )}
             <div className="mt-5 grid gap-3 md:grid-cols-2">
               {HARNESS_LIST.map((x) => {
                 const active = harness === x.id;
-                const localUnsupported = localMode && x.id !== "picoclaw" && x.id !== "zeroclaw";
+                const localUnsupported = remoteMode && x.id !== "picoclaw" && x.id !== "zeroclaw";
                 return (
                   <button
                     key={x.id}
@@ -457,7 +467,7 @@ export function NewAgentWizard({ localMode = false }: { localMode?: boolean }) {
         {/* STEP 3 */}
         {step === 3 && !isOther && (
           <div>
-            <h2 className="text-lg font-semibold text-white">{localMode ? "Canal, nombre y deploy local" : "Canal, nombre y servidor"}</h2>
+            <h2 className="text-lg font-semibold text-white">{localMode ? "Canal, nombre y deploy local" : cloudMode ? "Canal, nombre y deploy en GCP" : "Canal, nombre y servidor"}</h2>
             <p className="mt-1 text-sm text-zinc-400">Con esto ya lo desplegamos. Vas a ver el progreso en vivo.</p>
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -516,7 +526,9 @@ export function NewAgentWizard({ localMode = false }: { localMode?: boolean }) {
                     ? "Oracle Always Free: ideal para probar a costo $0 (sujeto a disponibilidad de la región)."
                     : regionDef.provider === "local"
                       ? "Docker en esta máquina: contenedor real, sin costo ni VPS. El deploy queda en .af-deploy/ local."
-                      : "Hetzner: producción estable, ~€4/mes de costo de infra."}
+                      : regionDef.provider === "gcp"
+                        ? "GCP e2-micro Always Free (30 GB disco standard). Ojo: la IPv4 pública puede facturarse ~US$3,6/mes; tené alerta de presupuesto."
+                        : "Hetzner: producción estable, ~€4/mes de costo de infra."}
                 </p>
               </div>
               <div className="sm:col-span-2">

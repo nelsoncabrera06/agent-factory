@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/db";
 import { HttpError, requireUser } from "@/lib/auth";
 import { syncAgent } from "@/lib/provisioner";
-import { ok, readJson, str, withErrors } from "@/lib/api";
+import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 import { PROVIDERS } from "@/lib/catalog";
 import { deployLocalAgent, isLocalDockerMode, removeLocalAgent } from "@/lib/local-docker";
+import { gcpDestroyAgent, isGcpMode } from "@/lib/gcp-provisioner";
 
 interface Ctx {
   params: Promise<{ id: string }>;
@@ -34,6 +35,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
     const body = await readJson(req);
 
     const data: Record<string, unknown> = {};
+    if (body.clearPairing === true) data.pairingCode = null;
     if (typeof body.name === "string") {
       const name = str(body.name, 60);
       if (name.length < 2) throw new HttpError(400, "Nombre inválido");
@@ -75,6 +77,10 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     const user = await requireUser();
     const { id } = await ctx.params;
     const agent = await ownedAgent(user.id, id);
+    if (isGcpMode()) {
+      const res = await gcpDestroyAgent(agent);
+      if (!res.ok) return fail(res.error ?? "No se pudo destruir la VM en GCP", 500);
+    }
     if (isLocalDockerMode()) {
       const res = await removeLocalAgent(agent);
       if (!res.ok) {
