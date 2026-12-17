@@ -23,6 +23,8 @@ export function localImageFor(harness: string): string | null {
   switch (harness) {
     case "picoclaw":
       return process.env.LOCAL_IMAGE_PICOCLAW || "agent-picoclaw:0.3.1";
+    case "zeroclaw":
+      return process.env.LOCAL_IMAGE_ZEROCLAW || "agent-zeroclaw:0.9.1";
     default:
       return null;
   }
@@ -120,11 +122,17 @@ async function writeLocalDeployFiles(agent: Agent): Promise<{ ok: true; dir: str
   // intentar bajar ghcr.io/agent-factory/agent-opencode.
   const bundle = generateAgentConfig({ ...agent, opencodeEnabled: false });
   let compose = bundle.dockerCompose.replace(/^ {4}image: .*$/m, `    image: ${image}`);
+  if (agent.harness === "zeroclaw") {
+    // ZeroClaw expone el gateway/dashboard en 42617 (no 18790 como PicoClaw).
+    compose = compose.replace(/http:\/\/127\.0\.0\.1:18790\/health/g, "http://127.0.0.1:42617/health");
+  }
   if (agent.webLauncher && agent.webPort) {
-    // Publica la Web Console (Launcher) solo en localhost del host; nunca 0.0.0.0.
+    // Publica la interfaz web solo en localhost del host; nunca 0.0.0.0.
+    // PicoClaw launcher escucha en 18800; ZeroClaw trae dashboard en el gateway (42617).
+    const insidePort = agent.harness === "zeroclaw" ? 42617 : 18800;
     compose = compose.replace(
       /^( {4}container_name: .*)$/m,
-      `$1\n    ports:\n      - "127.0.0.1:${agent.webPort}:18800"`
+      `$1\n    ports:\n      - "127.0.0.1:${agent.webPort}:${insidePort}"`
     );
   }
 
@@ -140,11 +148,11 @@ function composeBase(agent: Agent): string[] {
   return ["compose", "-p", projectName(agent), "-f", path.join(agentDeployDir(agent), "docker-compose.yml")];
 }
 
-async function waitHealthy(container: string, timeoutMs = 20_000): Promise<boolean> {
+async function waitHealthy(container: string, healthPort = 18790, timeoutMs = 20_000): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const res = await runDocker(
-      ["exec", container, "wget", "-qO-", "http://127.0.0.1:18790/health"],
+      ["exec", container, "wget", "-qO-", `http://127.0.0.1:${healthPort}/health`],
       { timeoutMs: 5_000 }
     );
     if (res.ok && res.stdout.includes('"status":"ok"')) return true;
@@ -170,7 +178,7 @@ export async function deployLocalAgent(agent: Agent, opts: { recreate?: boolean 
   const up = await runDocker(args, { cwd: files.dir, timeoutMs: 120_000 });
   if (!up.ok) return { ok: false, error: up.error, logs: [up.stdout, up.stderr].filter(Boolean).join("\n") };
 
-  const healthy = await waitHealthy(containerName(agent));
+  const healthy = await waitHealthy(containerName(agent), agent.harness === "zeroclaw" ? 42617 : 18790);
   if (!healthy) {
     const logs = await runDocker(["logs", "--tail", "40", containerName(agent)], { timeoutMs: 10_000 });
     return {
@@ -200,6 +208,17 @@ export async function removeLocalAgent(agent: Agent): Promise<LocalDeployResult>
   }
   await rm(dir, { recursive: true, force: true }).catch(() => {});
   return { ok: true };
+}
+
+/** Lee el pairing code vigente del gateway de ZeroClaw (para login del dashboard). */
+export async function getZeroClawPairingCode(agent: Pick<Agent, "id" | "harness">): Promise<string | null> {
+  if (agent.harness !== "zeroclaw") return null;
+  const res = await runDocker(["exec", containerName(agent), "zeroclaw", "gateway", "get-paircode"], {
+    timeoutMs: 10_000,
+  });
+  if (!res.ok) return null;
+  const match = (res.stdout + "\n" + res.stderr).match(/X-Pairing-Code:\s*([A-Za-z0-9_-]+)/);
+  return match?.[1] ?? null;
 }
 
 export function localDeployExists(agent: Pick<Agent, "id">): boolean {

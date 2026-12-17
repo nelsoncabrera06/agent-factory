@@ -6,10 +6,17 @@ import { AgentDetail, type AgentDetailData, type AgentEventData } from "@/compon
 
 export const dynamic = "force-dynamic";
 
-export default async function AgentDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AgentDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ pairing?: string }>;
+}) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const { id } = await params;
+  const { pairing } = await searchParams;
 
   const found = await prisma.agent.findUnique({ where: { id } });
   if (!found || found.userId !== user.id) notFound();
@@ -45,5 +52,5 @@ export default async function AgentDetailPage({ params }: { params: Promise<{ id
     createdAt: e.createdAt.toISOString(),
   }));
 
-  return <AgentDetail initialAgent={agent} initialEvents={evts} />;
+  return <AgentDetail initialAgent={agent} initialEvents={evts} initialPairingCode={pairing ?? null} />;
 }

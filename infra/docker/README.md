@@ -22,3 +22,11 @@ Una imagen por harness, un contenedor por agente, un solo harness por instancia:
 6. **Secretos**: solo por variables de entorno (`.env` con permisos `0600`), nunca embebidos en la imagen.
 
 El `docker-compose.yml`, `.env` y `cloud-init` reales de cada agente se generan en `src/lib/config-generator.ts` y se pueden descargar desde el detalle de cada agente en el panel.
+
+## ZeroClaw (implementado)
+
+- Dockerfile en `infra/docker/zeroclaw/` (binario musl oficial v0.9.1 + web dashboard del release, multi-arch amd64/arm64).
+- Entrypoint traduce env de Agent Factory a `/data/.zeroclaw/config.toml`; gateway/dashboard en `:42617`, `/health` OK.
+- Build local: `docker buildx build --platform linux/arm64 -t agent-zeroclaw:0.9.1 --load infra/docker/zeroclaw`
+- Multi-arch: `docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/<org>/agent-zeroclaw:0.9.1 --push infra/docker/zeroclaw`
+- Webchat: publicar `127.0.0.1:<puerto>:42617`; login con pairing code (`zeroclaw gateway get-paircode`).

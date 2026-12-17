@@ -64,7 +64,15 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]["id"];
 
-export function AgentDetail({ initialAgent, initialEvents }: { initialAgent: AgentDetailData; initialEvents: AgentEventData[] }) {
+export function AgentDetail({
+  initialAgent,
+  initialEvents,
+  initialPairingCode = null,
+}: {
+  initialAgent: AgentDetailData;
+  initialEvents: AgentEventData[];
+  initialPairingCode?: string | null;
+}) {
   const router = useRouter();
   const [agent, setAgent] = useState(initialAgent);
   const [events, setEvents] = useState(initialEvents);
@@ -76,6 +84,7 @@ export function AgentDetail({ initialAgent, initialEvents }: { initialAgent: Age
   const [copied, setCopied] = useState("");
   const [selectedModel, setSelectedModel] = useState(initialAgent.modelId);
   const [savingModel, setSavingModel] = useState(false);
+  const [pairingCode, setPairingCode] = useState<string | null>(initialPairingCode);
   const logRef = useRef<HTMLDivElement>(null);
 
   const harness = HARNESSES[agent.harness as HarnessId] ?? HARNESSES.picoclaw;
@@ -228,14 +237,16 @@ export function AgentDetail({ initialAgent, initialEvents }: { initialAgent: Age
           </div>
           <div className="flex flex-wrap gap-2">
             {agent.status === "running" && agent.webLauncher && agent.webPort && (
-              <a
-                className="btn btn-primary"
-                href={`http://localhost:${agent.webPort}/`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Abrir webchat ↗
-              </a>
+              <>
+                <a
+                  className="btn btn-primary"
+                  href={`http://localhost:${agent.webPort}/`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Abrir webchat ↗
+                </a>
+              </>
             )}
             {agent.status === "running" && (
               <>
@@ -269,6 +280,47 @@ export function AgentDetail({ initialAgent, initialEvents }: { initialAgent: Age
           </div>
         </div>
       </div>
+
+      {pairingCode && (
+        <div className="card border-emerald-500/30 bg-emerald-500/[0.06] p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-emerald-200">
+                Pairing code del dashboard (se muestra una sola vez, guardalo)
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <code className="rounded-md border border-emerald-500/20 bg-black/30 px-3 py-1.5 font-mono text-base tracking-wider text-emerald-100">
+                  {pairingCode}
+                </code>
+                <button
+                  type="button"
+                  className="btn btn-ghost px-3 py-1.5 text-xs"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(pairingCode);
+                    setCopied("pairing");
+                    setTimeout(() => setCopied(""), 1500);
+                  }}
+                >
+                  {copied === "pairing" ? "Copiado" : "Copiar"}
+                </button>
+              </div>
+              <p className="mt-2 text-xs text-zinc-400">
+                Abrilo desde <span className="font-mono">Abrir webchat</span> y pegalo en la pantalla de login.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost px-3 py-1.5 text-xs"
+              onClick={() => {
+                setPairingCode(null);
+                router.replace(`/dashboard/agents/${agent.id}`);
+              }}
+            >
+              Cerrar
+            </button>
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</div>
@@ -357,7 +409,15 @@ export function AgentDetail({ initialAgent, initialEvents }: { initialAgent: Age
           <div ref={logRef} className="scroll-thin mt-4 max-h-80 min-h-[140px] flex-1 space-y-2.5 overflow-y-auto pr-1">
             {events.map((e) => (
               <div key={e.id} className="flex gap-2.5 text-xs">
-                <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${e.level === "success" ? "bg-emerald-400" : e.level === "warn" ? "bg-amber-400" : e.level === "error" ? "bg-red-400" : "bg-zinc-500"}`} />
+                {e.level === "error" || e.level === "warn" ? (
+                  <AlertIcon
+                    className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${e.level === "error" ? "text-red-400" : "text-amber-400"}`}
+                  />
+                ) : (
+                  <span className="mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
+                    <CheckIcon className="h-2.5 w-2.5" />
+                  </span>
+                )}
                 <div className="min-w-0">
                   <p className="text-zinc-300">{e.message}</p>
                   <p className="mt-0.5 font-mono text-[10px] text-zinc-600">

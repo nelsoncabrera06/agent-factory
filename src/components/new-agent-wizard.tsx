@@ -139,7 +139,7 @@ export function NewAgentWizard({ localMode = false }: { localMode?: boolean }) {
           channelToken: channel !== "none" ? channelToken.trim() : undefined,
           region,
           opencodeEnabled: opencodeAvailable && opencodeEnabled,
-          webLauncher: localMode && harness === "picoclaw" ? webLauncher : false,
+          webLauncher: localMode && (harness === "zeroclaw" ? true : harness === "picoclaw" ? webLauncher : false),
           notes: notes.trim() || undefined,
         }),
       });
@@ -149,7 +149,8 @@ export function NewAgentWizard({ localMode = false }: { localMode?: boolean }) {
         setSubmitting(false);
         return;
       }
-      router.push(`/dashboard/agents/${data.agent.id}`);
+      const pairingQuery = data.pairingCode ? `?pairing=${encodeURIComponent(data.pairingCode)}` : "";
+      router.push(`/dashboard/agents/${data.agent.id}${pairingQuery}`);
       router.refresh();
     } catch {
       setError("No se pudo conectar con el servidor");
@@ -227,20 +228,20 @@ export function NewAgentWizard({ localMode = false }: { localMode?: boolean }) {
             <p className="mt-1 text-sm text-zinc-400">Cada agente corre un solo motor, aislado en su propio contenedor.</p>
             {localMode && (
               <p className="mt-3 rounded-lg border border-violet-500/25 bg-violet-500/[0.08] px-3 py-2 text-xs text-violet-200/90">
-                Modo local activo (Docker en este equipo): por ahora solo está la imagen real de PicoClaw. El contenedor se crea de verdad y podés verlo con <span className="font-mono">docker ps</span>.
+                Modo local activo (Docker en este equipo): por ahora están las imágenes reales de PicoClaw y ZeroClaw. El contenedor se crea de verdad y podés verlo con <span className="font-mono">docker ps</span>.
               </p>
             )}
             <div className="mt-5 grid gap-3 md:grid-cols-2">
               {HARNESS_LIST.map((x) => {
                 const active = harness === x.id;
-                const localUnsupported = localMode && x.id !== "picoclaw";
+                const localUnsupported = localMode && x.id !== "picoclaw" && x.id !== "zeroclaw";
                 return (
                   <button
                     key={x.id}
                     type="button"
                     onClick={() => !localUnsupported && pickHarness(x)}
                     disabled={localUnsupported}
-                    title={localUnsupported ? "En modo local por ahora solo está la imagen real de PicoClaw" : undefined}
+                    title={localUnsupported ? "En modo local por ahora solo están las imágenes reales de PicoClaw y ZeroClaw" : undefined}
                     className={`rounded-xl border p-4 text-left transition ${
                       localUnsupported
                         ? "cursor-not-allowed border-white/5 bg-white/[0.01] opacity-40"
@@ -530,10 +531,15 @@ export function NewAgentWizard({ localMode = false }: { localMode?: boolean }) {
                 <span className="text-sm">
                   <span className="font-medium text-zinc-200">Web launcher (acceso desde la interfaz web)</span>
                   <span className="mt-1 block text-xs leading-relaxed text-zinc-400">
-                    Levanta la Web Console de PicoClaw en un puerto libre de <span className="font-mono">127.0.0.1</span> (solo accesible desde este equipo) con login propio y chat gráfico. Si lo destildás, usa la imagen gateway más liviana (solo Telegram/CLI).
+                    Levanta la Web Console de PicoClaw en un puerto libre de 127.0.0.1 (solo accesible desde este equipo) con login propio y chat gráfico. Si lo destildás, usa la imagen gateway más liviana (solo Telegram/CLI).
                   </span>
                 </span>
               </label>
+            )}
+            {localMode && harness === "zeroclaw" && (
+              <p className="mt-4 rounded-xl border border-white/8 bg-white/[0.02] p-3.5 text-xs leading-relaxed text-zinc-400">
+                ZeroClaw incluye su dashboard web (chat, memoria, config) en la misma imagen. Se publica en un puerto libre de 127.0.0.1 (solo desde este equipo) y se entra con pairing code.
+              </p>
             )}
 
             {opencodeAvailable && (
@@ -561,8 +567,15 @@ export function NewAgentWizard({ localMode = false }: { localMode?: boolean }) {
                 <Row k="Región" v={regionDef.label} />
                 <Row k="Recursos" v={`${h.vcpu} vCPU · ${h.memoryMb} MB RAM · ${h.diskGb} GB`} />
                 <Row k="OpenCode" v={opencodeAvailable && opencodeEnabled ? "Incluido" : "No"} />
-                {localMode && harness === "picoclaw" && (
-                  <Row k="Web launcher" v={webLauncher ? "Incluido (localhost)" : "No (imagen gateway)"} />
+                {localMode && (harness === "picoclaw" || harness === "zeroclaw") && (
+                  <Row
+                    k="Web launcher"
+                    v={
+                      harness === "zeroclaw" || webLauncher
+                        ? "Incluido (localhost)"
+                        : "No (imagen gateway)"
+                    }
+                  />
                 )}
               </dl>
               <div className="mt-3 flex items-center justify-between border-t border-white/8 pt-3">

@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { hintSecret, encryptSecret } from "@/lib/crypto";
 import { CHANNELS, DEPLOY_STEPS, HARNESSES, LOCAL_REGION_ID, PROVIDERS, REGIONS, SUPPORTED_PROVIDER_IDS, type ChannelId, type HarnessId } from "@/lib/catalog";
 import { syncAgents } from "@/lib/provisioner";
-import { allocateLocalPort, containerName, deployLocalAgent, isLocalDockerMode, localImageFor, localImageForAgent } from "@/lib/local-docker";
+import { allocateLocalPort, containerName, deployLocalAgent, getZeroClawPairingCode, isLocalDockerMode, localImageFor, localImageForAgent } from "@/lib/local-docker";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 
 export async function GET() {
@@ -71,7 +71,9 @@ export async function POST(req: Request) {
     }
 
     // Web launcher (PicoClaw Launcher): solo tiene efecto en modo local-docker por ahora.
-    const webLauncher = localMode && harness.id === "picoclaw" && wantsWebLauncher;
+    // ZeroClaw siempre publica su dashboard en local (misma imagen); PicoClaw elige
+    // entre imagen gateway liviana o launcher.
+    const webLauncher = localMode && (harness.id === "zeroclaw" || (harness.id === "picoclaw" && wantsWebLauncher));
     const webPort = webLauncher ? await allocateLocalPort() : null;
 
     const agent = await prisma.agent.create({
@@ -132,9 +134,16 @@ export async function POST(req: Request) {
         push("info", "Modo local-docker: generando .env y docker-compose.yml en .af-deploy/"),
         push("info", `Levantando contenedor real en Docker local (imagen ${image})`),
         ...(webLauncher && webPort
-          ? [push("info", `Web launcher activado en http://localhost:${webPort} (solo 127.0.0.1)`)]
+          ? [
+              push(
+                "info",
+                harness.id === "zeroclaw"
+                  ? `Webchat/dashboard activado en http://localhost:${webPort} (solo 127.0.0.1)`
+                  : `Web launcher activado en http://localhost:${webPort} (solo 127.0.0.1)`
+              ),
+            ]
           : []),
-        push("info", "Esperando healthcheck /health en :18790"),
+        push("info", `Esperando healthcheck /health en :${harness.id === "zeroclaw" ? 42617 : 18790}`),
       ];
       if (opencodeEnabled) {
         pendingEvents.push(
@@ -159,7 +168,10 @@ export async function POST(req: Request) {
           },
           include: { events: { orderBy: { createdAt: "asc" } } },
         });
-        return ok({ agent: updated }, 201);
+        // ZeroClaw: el pairing code se genera al arrancar el gateway; lo devolvemos una
+        // sola vez en la respuesta del deploy para mostrarlo en el panel.
+        const pairingCode = agent.harness === "zeroclaw" ? await getZeroClawPairingCode(agent) : null;
+        return ok({ agent: updated, pairingCode }, 201);
       }
 
       pendingEvents.push(
