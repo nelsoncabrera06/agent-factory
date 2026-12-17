@@ -74,7 +74,7 @@ async function runCmd(
   }
 }
 
-async function sshRun(ip: string, cmd: string, timeoutMs = 15_000) {
+export async function sshRun(ip: string, cmd: string, timeoutMs = 15_000) {
   const key = sshPrivateKeyPath();
   const user = process.env.GCP_SSH_USER || "ubuntu";
   const args = [
@@ -276,7 +276,7 @@ export async function launchGcpDeploy(agentId: string): Promise<void> {
       const tunnelName = `af-tunnel-${agent.id.slice(0, 8)}`;
       await sshRun(
         ip,
-        `sudo docker rm -f ${tunnelName} >/dev/null 2>&1 || true; sudo docker run -d --name ${tunnelName} --restart unless-stopped --network host cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://127.0.0.1:42617`,
+        `sudo docker rm -f ${tunnelName} >/dev/null 2>&1 || true; sudo docker run -d --name ${tunnelName} --restart unless-stopped --network host cloudflare/cloudflared:latest tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:42617`,
         120_000
       );
       const deadline = Date.now() + 60_000;

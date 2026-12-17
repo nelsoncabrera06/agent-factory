@@ -104,3 +104,30 @@ interface Provisioner {
 - Rate limiting y verificación de email en auth; rotación de `APP_SECRET`.
 - Panel admin (clientes, nodos, capacidad).
 - Tests automatizados.
+
+## Entornos de deploy (dic-2026)
+
+| Modo (`DEPLOY_MODE`) | Dónde corre | Para qué | Costo |
+|---|---|---|---|
+| `demo` | Simulado (sin contenedor) | UI, demo, tests de estado | $0 |
+| `local-docker` | Docker de **esta Mac M1** | Desarrollo rápido del stack y del wizard | $0 |
+| `homelab` | Laptop/PC Linux propia por **SSH** (`HOMELAB_SSH_HOST`, default alias `linux`) + Docker Engine | Testing real de agentes, 24/7 mientras el equipo esté prendido | $0 |
+| `gcp` | VM GCP e2-micro (Terraform) | Pruebas puntuales en cloud; la IPv4 pública puede facturarse (~US$3,65/mes) | ~$0–4/mes |
+| `hetzner` / `oracle` | VPS (Terraform, a futuro) | Producción cuando haya clientes pagos | €4–8/mes |
+
+Regla: `local-docker` = esta Mac (dev). `homelab` = otra máquina (testing real). No mezclarlas.
+
+## Agent Instance: imagen, volumen y secretos
+
+- **Imagen** (`agent-<harness>:<tag>`): solo código y dependencias; se puede bajar en cualquier host (GHCR, multi-arch amd64/arm64).
+- **Volumen persistente**: bind mount `./data` → `/data` dentro del directorio del agente (`/home/nelson/agent-factory/<agentId>/data` en homelab, `.af-deploy/<id>/data` en local). Ahí viven config generada, memoria, conversaciones y workspaces. Recrear el contenedor no borra nada; migrar = copiar el directorio + levantar el compose en el destino.
+- **Secretos**: `.env` (`0600`) en el directorio del agente, inyectado por `env_file`; nunca dentro de la imagen. En DB las API keys van cifradas (AES-256-GCM).
+- **Networking**: ningún puerto se publica a internet. En homelab el web UI se publica solo en `127.0.0.1` del host y se expone por túnel Cloudflare; Telegram usa long polling (solo salida). No hace falta IPv4 pública.
+
+## URL estable de webchat
+
+El panel expone `/dashboard/agents/<id>/webchat`: valida sesión + dueño del agente y redirige (302) a `Agent.webUrl` (la URL actual del túnel). Si el agente migra de máquina y cambia el túnel, se actualiza `webUrl` y la URL que ve el cliente no cambia.
+
+## Aprobación de navegadores OpenClaw
+
+OpenClaw exige aprobar cada navegador que abre el Control UI (`openclaw devices approve <id>`), y siempre es manual para clientes operadores. Como el cliente no tiene acceso a la VPS, `src/lib/openclaw-devices.ts` ejecuta `devices approve --latest` en el contenedor del agente (local-docker, homelab por SSH o GCP por SSH) automáticamente cada vez que el dueño entra por `/dashboard/agents/<id>/webchat`. Así se aprueba el navegador sin exponer comandos ni terminal al cliente. A futuro: el cliente usará directamente nuestro webchat y no el Control UI interno.

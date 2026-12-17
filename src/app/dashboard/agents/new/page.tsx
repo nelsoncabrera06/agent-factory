@@ -21,6 +21,7 @@ export default async function NewAgentPage() {
       <NewAgentWizard
         localMode={process.env.DEPLOY_MODE === "local-docker"}
         cloudMode={process.env.DEPLOY_MODE === "gcp"}
+        homelabMode={process.env.DEPLOY_MODE === "homelab"}
       />
     </div>
   );

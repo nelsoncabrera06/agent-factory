@@ -7,6 +7,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import type { Agent } from "@prisma/client";
 import { generateAgentConfig } from "./config-generator";
+import { healthPortFor } from "./catalog";
 
 const execFileAsync = promisify(execFile);
 
@@ -25,6 +26,8 @@ export function localImageFor(harness: string): string | null {
       return process.env.LOCAL_IMAGE_PICOCLAW || "agent-picoclaw:0.3.1";
     case "zeroclaw":
       return process.env.LOCAL_IMAGE_ZEROCLAW || "agent-zeroclaw:0.9.1";
+    case "openclaw":
+      return process.env.LOCAL_IMAGE_OPENCLAW || "agent-openclaw:2026.12.14";
     default:
       return null;
   }
@@ -121,15 +124,12 @@ async function writeLocalDeployFiles(agent: Agent): Promise<{ ok: true; dir: str
   // En local no existe todavía el worker OpenCode: desactivamos ese servicio para no
   // intentar bajar ghcr.io/nelsoncabrera06/agent-opencode.
   const bundle = generateAgentConfig({ ...agent, opencodeEnabled: false });
+  // El compose ya sale con el puerto y healthcheck correctos para cada harness.
   let compose = bundle.dockerCompose.replace(/^ {4}image: .*$/m, `    image: ${image}`);
-  if (agent.harness === "zeroclaw") {
-    // ZeroClaw expone el gateway/dashboard en 42617 (no 18790 como PicoClaw).
-    compose = compose.replace(/http:\/\/127\.0\.0\.1:18790\/health/g, "http://127.0.0.1:42617/health");
-  }
   if (agent.webLauncher && agent.webPort) {
     // Publica la interfaz web solo en localhost del host; nunca 0.0.0.0.
-    // PicoClaw launcher escucha en 18800; ZeroClaw trae dashboard en el gateway (42617).
-    const insidePort = agent.harness === "zeroclaw" ? 42617 : 18800;
+    // PicoClaw launcher escucha en 18800; ZeroClaw 42617; OpenClaw Control UI 18789.
+    const insidePort = agent.harness === "zeroclaw" || agent.harness === "openclaw" ? healthPortFor(agent.harness) : 18800;
     compose = compose.replace(
       /^( {4}container_name: .*)$/m,
       `$1\n    ports:\n      - "127.0.0.1:${agent.webPort}:${insidePort}"`
@@ -149,13 +149,15 @@ function composeBase(agent: Agent): string[] {
 }
 
 async function waitHealthy(container: string, healthPort = 18790, timeoutMs = 20_000): Promise<boolean> {
+  void healthPort;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const res = await runDocker(
-      ["exec", container, "wget", "-qO-", `http://127.0.0.1:${healthPort}/health`],
+      ["inspect", "-f", "{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}", container],
       { timeoutMs: 5_000 }
     );
-    if (res.ok && res.stdout.includes('"status":"ok"')) return true;
+    const out = (res.stdout || "").trim();
+    if (res.ok && (out.includes("healthy") || /^running\s*$/.test(out))) return true;
     await new Promise((r) => setTimeout(r, 700));
   }
   return false;
@@ -169,7 +171,6 @@ export interface LocalDeployResult {
 
 /** Crea/recrea el contenedor local con la config actual del agente y espera /health. */
 export async function deployLocalAgent(agent: Agent, opts: { recreate?: boolean } = {}): Promise<LocalDeployResult> {
-  if (!isLocalDockerMode()) return { ok: false, error: "DEPLOY_MODE no es local-docker" };
   const files = await writeLocalDeployFiles(agent);
   if (!files.ok) return { ok: false, error: files.error };
 
@@ -178,7 +179,7 @@ export async function deployLocalAgent(agent: Agent, opts: { recreate?: boolean 
   const up = await runDocker(args, { cwd: files.dir, timeoutMs: 120_000 });
   if (!up.ok) return { ok: false, error: up.error, logs: [up.stdout, up.stderr].filter(Boolean).join("\n") };
 
-  const healthy = await waitHealthy(containerName(agent), agent.harness === "zeroclaw" ? 42617 : 18790);
+  const healthy = await waitHealthy(containerName(agent), healthPortFor(agent.harness));
   if (!healthy) {
     const logs = await runDocker(["logs", "--tail", "40", containerName(agent)], { timeoutMs: 10_000 });
     return {
@@ -206,6 +207,7 @@ export async function removeLocalAgent(agent: Agent): Promise<LocalDeployResult>
     });
     if (!res.ok) return { ok: false, error: res.error };
   }
+  await runDocker(["rm", "-f", containerName(agent)], { timeoutMs: 30_000 });
   await rm(dir, { recursive: true, force: true }).catch(() => {});
   return { ok: true };
 }

@@ -30,3 +30,11 @@ El `docker-compose.yml`, `.env` y `cloud-init` reales de cada agente se generan 
 - Build local: `docker buildx build --platform linux/arm64 -t agent-zeroclaw:0.9.1 --load infra/docker/zeroclaw`
 - Multi-arch: `docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/<org>/agent-zeroclaw:0.9.1 --push infra/docker/zeroclaw`
 - Webchat: publicar `127.0.0.1:<puerto>:42617`; login con pairing code (`zeroclaw gateway get-paircode`).
+
+## OpenClaw (implementado)
+
+- Dockerfile en `infra/docker/openclaw/` sobre la imagen oficial multi-arch `ghcr.io/openclaw/openclaw:2026.12.14`.
+- `entrypoint.sh` traduce env de Agent Factory a `/data/.openclaw/openclaw.json` (provider custom `af` OpenAI-compatible o Anthropic, Telegram, gateway token en `:18789`, Control UI).
+- Healthcheck del compose con `fetch` de Node (`/health`); volumen persistente `./data:/data`.
+- El "pairing code" que muestra el panel para OpenClaw es el gateway token (credencial del Control UI).
+- Build/push: workflow `build-images.yml` (matriz incluye `agent-openclaw:2026.12.14`).

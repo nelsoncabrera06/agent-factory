@@ -2,9 +2,10 @@ import { prisma } from "@/lib/db";
 import { HttpError, requireUser } from "@/lib/auth";
 import { syncAgent } from "@/lib/provisioner";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
-import { PROVIDERS } from "@/lib/catalog";
-import { deployLocalAgent, isLocalDockerMode, removeLocalAgent } from "@/lib/local-docker";
-import { gcpDestroyAgent, isGcpMode } from "@/lib/gcp-provisioner";
+import { PROVIDERS, REGIONS } from "@/lib/catalog";
+import { deployLocalAgent, removeLocalAgent } from "@/lib/local-docker";
+import { gcpDestroyAgent } from "@/lib/gcp-provisioner";
+import { homelabDestroyAgent, launchHomelabDeploy } from "@/lib/homelab";
 
 interface Ctx {
   params: Promise<{ id: string }>;
@@ -56,7 +57,14 @@ export async function PATCH(req: Request, ctx: Ctx) {
     await prisma.agentEvent.create({
       data: { agentId: agent.id, level: "info", message: "Configuración actualizada desde el panel" },
     });
-    if (isLocalDockerMode() && updated.status === "running") {
+    const regionProvider = REGIONS.find((r) => r.id === updated.region)?.provider ?? "hetzner";
+    if (regionProvider === "homelab" && updated.status === "running") {
+      await prisma.agentEvent.create({
+        data: { agentId: agent.id, level: "info", message: "Aplicando nueva configuración en el homelab (re-escribiendo archivos por SSH)…" },
+      });
+      void launchHomelabDeploy(updated.id);
+    }
+    if (regionProvider === "local" && updated.status === "running") {
       const res = await deployLocalAgent(updated, { recreate: true });
       await prisma.agentEvent.create({
         data: {
@@ -77,11 +85,16 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     const user = await requireUser();
     const { id } = await ctx.params;
     const agent = await ownedAgent(user.id, id);
-    if (isGcpMode()) {
+    const regionProvider = REGIONS.find((r) => r.id === agent.region)?.provider ?? "hetzner";
+    if (regionProvider === "gcp") {
       const res = await gcpDestroyAgent(agent);
       if (!res.ok) return fail(res.error ?? "No se pudo destruir la VM en GCP", 500);
     }
-    if (isLocalDockerMode()) {
+    if (regionProvider === "homelab") {
+      const res = await homelabDestroyAgent(agent);
+      if (!res.ok) return fail(res.error ?? "No se pudo destruir el agente en el homelab", 500);
+    }
+    if (regionProvider === "local") {
       const res = await removeLocalAgent(agent);
       if (!res.ok) {
         console.error("[local-docker] no se pudo eliminar contenedor:", res.error);

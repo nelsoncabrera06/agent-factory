@@ -120,12 +120,23 @@ export const PLANS: Record<PlanTier, { name: string; priceCents: number; limits:
 export interface RegionDef {
   id: string;
   label: string;
-  provider: "hetzner" | "oracle" | "local" | "gcp";
+  provider: "hetzner" | "oracle" | "local" | "gcp" | "homelab";
   note: string;
 }
 
 export const LOCAL_REGION_ID = "local-docker";
+export const HOMELAB_REGION_ID = "homelab";
 export const GCP_DEFAULT_REGION_ID = "gcp-us-central1";
+
+/**
+ * Puertos de healthcheck / gateway web por harness.
+ * PicoClaw gateway: 18790 · ZeroClaw gateway+dashboard: 42617 · OpenClaw gateway+Control UI: 18789.
+ */
+export function healthPortFor(harness: string): number {
+  if (harness === "zeroclaw") return 42617;
+  if (harness === "openclaw" || harness === "hermes") return 18789;
+  return 18790;
+}
 
 /** Mapeo región de catálogo → región/zona reales de GCP. */
 export const GCP_REGION_MAP: Record<string, { region: string; zone: string }> = {
@@ -135,11 +146,15 @@ export const GCP_REGION_MAP: Record<string, { region: string; zone: string }> = 
 };
 
 /**
- * Regiones de deploy. La primera es el Docker local de la máquina (solo disponible
- * con DEPLOY_MODE=local-docker); las demás son VPS reales.
+ * Regiones de deploy. Hay tres entornos de desarrollo $0 bien distintos:
+ * - local-docker: Docker de ESTA Mac (M1), solo para desarrollo rápido del stack.
+ * - homelab: laptops/equipos Linux por SSH (testing real de agentes, 24/7 mientras están prendidas).
+ * - gcp: VMs e2-micro Always Free (la IPv4 puede facturarse aparte).
+ * Las demás son VPS reales de producción.
  */
 export const REGIONS: RegionDef[] = [
-  { id: LOCAL_REGION_ID, label: "Este equipo (Docker local)", provider: "local", note: "Prueba local · $0" },
+  { id: LOCAL_REGION_ID, label: "Esta Mac (Docker local · dev)", provider: "local", note: "Desarrollo en este equipo · $0" },
+  { id: HOMELAB_REGION_ID, label: "Homelab (laptop Linux · SSH)", provider: "homelab", note: "Testing real en hardware propio · $0" },
   { id: "gcp-us-central1", label: "GCP Iowa (us-central1)", provider: "gcp", note: "e2-micro Always Free" },
   { id: "gcp-us-west1", label: "GCP Oregon (us-west1)", provider: "gcp", note: "e2-micro Always Free" },
   { id: "gcp-us-east1", label: "GCP South Carolina (us-east1)", provider: "gcp", note: "e2-micro Always Free" },

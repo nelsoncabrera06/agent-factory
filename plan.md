@@ -174,3 +174,15 @@ Checklist para arrancar:
 
 - `demo@agentfactory.dev` / `demo1234` (seed). Cualquier registro nuevo también sirve.
 - Deploy simulado: ~13 s (6 pasos × 2.2 s). Se avanza al consultar la API/página.
+
+
+## Sesión 6 — Homelab + OpenClaw (dic-2026)
+
+Decisiones (brainstorming con ChatGPT):
+- **Tres entornos $0 separados**: `local-docker` (esta Mac M1, dev) · `homelab` (laptops/PCs Linux propias por SSH, testing real) · `gcp` (e2-micro, pruebas puntuales). `homelab` implementado en `src/lib/homelab.ts` (`DEPLOY_MODE=homelab`, `HOMELAB_SSH_HOST=linux`, `HOMELAB_DIR=/home/nelson/agent-factory`). Usa Docker/Compose del host remoto, volumen `./data`, túnel Cloudflare temporal para web UI, actions stop/start/restart/delete por SSH. Probado SSH contra `Nelson-laptop-Dell` (x86_64, 7.6 GB RAM, Docker 29.10 + Compose 5.8, usuario en grupo docker).
+- **Persistencia**: compose generado ahora usa bind mount `./data:/data` (y `./workspaces:/workspaces`); se acabó el volumen nombrado. Migrar = copiar directorio del agente.
+- **URL estable de webchat**: ruta `/dashboard/agents/<id>/webchat` redirige a `Agent.webUrl`; "Abrir webchat" usa esa ruta. Cambia el túnel en una migración sin cambiar la URL del cliente.
+- **OpenClaw**: imagen `infra/docker/openclaw/` (base oficial `ghcr.io/openclaw/openclaw:2026.12.14`, entrypoint a `/data/.openclaw/openclaw.json`, gateway `:18789`, Telegram polling `dmPolicy: open` para dev, healthcheck Node). Soporte en local-docker/homelab/wizard (OpenClaw habilitado en ambos; GCP sigue solo PicoClaw/ZeroClaw). Agregado a matriz de `build-images.yml`.
+- Probado end-to-end en `Nelson-laptop-Dell`: deploy OpenClaw por API → compose remoto, contenedor healthy (gateway :18789 bootea ~20-25s, ~1 GB RSS), Telegram polling `@neo121289_bot` conectado, webUrl trycloudflare + `/webchat` 307 a la URL, DELETE destruye contenedor+túnel+directorio. Fixes: OpenClaw corre como usuario `node` (uid 1000, dueño de `./data`), `allowFrom: ["*"]` con `dmPolicy: open`, cloudflared con `--protocol http2`. El túnel quedó registrado pero el hostname trycloudflare no resolvía DNS al momento de la prueba (demora/problema de Cloudflare, no del deploy); probar de nuevo.
+- `.env` local quedó en `DEPLOY_MODE=homelab`, `HOMELAB_DIR=/home/nelson/agent-factory`. Imagen `agent-openclaw:2026.12.14` construida en la laptop (ghcr push falló con token de `gh` por scope `write:packages`; usar el workflow de Actions al pushear a main).
+- Próximos: Hermes en homelab (4-8 GB), allowlist Telegram por usuario (OpenClaw hoy `dmPolicy: open`), named tunnel con dominio propio, backup de `./data`, flujo de migración homelab→Hetzner (copiar dir + compose + actualizar webUrl).

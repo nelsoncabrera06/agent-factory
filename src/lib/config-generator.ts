@@ -1,6 +1,15 @@
 import type { Agent } from "@prisma/client";
+import { createHash } from "node:crypto";
 import { decryptSecret } from "./crypto";
-import { CHANNELS, HARNESSES, PROVIDERS, REGIONS, type ChannelId, type HarnessId } from "./catalog";
+import { CHANNELS, HARNESSES, PROVIDERS, REGIONS, healthPortFor, type ChannelId, type HarnessId } from "./catalog";
+
+/** Token estable del gateway web de OpenClaw (sirve como credencial del Control UI). */
+export function gatewayTokenFor(agent: Pick<Agent, "id">): string {
+  return createHash("sha256")
+    .update(`openclaw-gateway:${agent.id}:${process.env.APP_SECRET ?? ""}`)
+    .digest("hex")
+    .slice(0, 32);
+}
 
 export interface AgentConfigBundle {
   dockerCompose: string;
@@ -8,6 +17,18 @@ export interface AgentConfigBundle {
   cloudInit: string;
   terraformCmd: string;
   agentRunCmd: string;
+}
+
+/** Subred Docker determinística por agente OpenClaw: 10.X.Y.0/24 (gateway IP .1). */
+export function openclawNetwork(agent: Pick<Agent, "id">): { subnet: string; gatewayIp: string } {
+  const h = createHash("sha256").update(`openclaw-net:${agent.id}`).digest();
+  const b1 = 16 + (h[0] % 16); // 16..31
+  const b2 = 1 + (h[1] % 250); // 1..250
+  return { subnet: `10.${b1}.${b2}.0/24`, gatewayIp: `10.${b1}.${b2}.1` };
+}
+
+export function openclawTrustedProxies(agent: Pick<Agent, "id">): string {
+  return ["127.0.0.1", "::1", openclawNetwork(agent).gatewayIp].join(",");
 }
 
 function providerEnv(provider: string, apiKey: string, model: string): Record<string, string> {
@@ -87,6 +108,9 @@ export function generateAgentConfig(agent: Agent): AgentConfigBundle {
     OPENCODE_MODEL: agent.opencodeEnabled ? agent.modelId : "",
     ALLOW_SELF_MODIFY: "false",
     TZ: "America/Argentina/Buenos_Aires",
+    ...(agent.harness === "openclaw"
+      ? { OPENCLAW_GATEWAY_TOKEN: gatewayTokenFor(agent), OPENCLAW_TRUSTED_PROXIES: openclawTrustedProxies(agent) }
+      : {}),
   };
 
   const envFile = Object.entries(env)
@@ -95,9 +119,17 @@ export function generateAgentConfig(agent: Agent): AgentConfigBundle {
     .join("\n");
 
   const memLimit = harness.memoryMb;
+  const port = healthPortFor(agent.harness);
+  // OpenClaw (imagen node) no trae wget: healthcheck con fetch nativo de Node 24.
+  const healthcheck =
+    agent.harness === "openclaw"
+      ? `test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:${port}/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]`
+      : `test: ["CMD", "sh", "-c", "wget -qO- http://127.0.0.1:${port}/health || exit 1"]`;
+  // Volumen persistente con bind mount relativo al directorio del agente (./data).
+  // Así los datos sobreviven a recrear el contenedor y se migran con un simple rsync/copia.
   const dockerCompose = `# Generado por Agent Factory para ${agent.name} (${harness.name})
 # Runtime read-only: el agente NO puede modificar su propio código.
-# Único volumen escribible: /data (memoria, logs, skills versionadas en git)
+# Único volumen escribible: ./data -> /data (memoria, logs, skills, conversaciones)
 services:
   ${agent.harness}:
     image: ${harness.image}:${agent.imageTag}
@@ -108,8 +140,13 @@ services:
       - /tmp:size=128m
     env_file:
       - .env
+    # DNS explícito: evita que el resolver embebido de Docker quede apuntando a un
+    # upstream inválido tras un corte de luz/red (EAI_AGAIN / ESERVFAIL en los agentes).
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
     volumes:
-      - agent_data:/data
+      - ./data:/data
     mem_limit: ${memLimit}m
     cpus: ${harness.vcpu}
     security_opt:
@@ -117,7 +154,7 @@ services:
     cap_drop:
       - ALL
     healthcheck:
-      test: ["CMD", "sh", "-c", "wget -qO- http://127.0.0.1:18790/health || exit 1"]
+      ${healthcheck}
       interval: 15s
       timeout: 5s
       retries: 3
@@ -127,10 +164,16 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-${agent.opencodeEnabled ? opencodeService(agent, harness.memoryMb) : ""}
-volumes:
-  agent_data:
-${agent.opencodeEnabled ? "  workspaces:\n" : ""}`;
+${agent.opencodeEnabled ? opencodeService(agent, harness.memoryMb) : ""}${
+    agent.harness === "openclaw"
+      ? `networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${openclawNetwork(agent).subnet}
+`
+      : ""
+  }`;
 
   const tfRegion = region?.provider === "oracle" ? "oracle-arm" : agent.region;
   const terraformCmd = `cd infra/terraform/hetzner && terraform apply \\
@@ -200,7 +243,7 @@ function opencodeService(agent: Agent, agentMemoryMb: number): string {
       - OPENCODE_MODE=non-interactive
       - OPENCODE_TIMEOUT_SECONDS=900
     volumes:
-      - workspaces:/workspaces
+      - ./workspaces:/workspaces
     working_dir: /workspaces
     mem_limit: ${workerMem}m
     security_opt:

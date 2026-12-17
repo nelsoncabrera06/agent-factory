@@ -88,6 +88,10 @@ export function AgentDetail({
   const [selectedModel, setSelectedModel] = useState(initialAgent.modelId);
   const [savingModel, setSavingModel] = useState(false);
   const [pairingCode, setPairingCode] = useState<string | null>(initialPairingCode ?? initialAgent.pairingCode ?? null);
+  const [pendingDevices, setPendingDevices] = useState<
+    { requestId: string; clientId?: string; platform?: string; remoteIp?: string }[]
+  >([]);
+  const [approvingDevice, setApprovingDevice] = useState("");
 
   useEffect(() => {
     if (agent.pairingCode) setPairingCode(agent.pairingCode);
@@ -124,6 +128,51 @@ export function AgentDetail({
     const t = setInterval(refresh, 1000);
     return () => clearInterval(t);
   }, [pending, refresh]);
+
+  // OpenClaw: escanear navegadores esperando aprobación mientras el agente corre.
+  useEffect(() => {
+    if (agent.harness !== "openclaw" || agent.status !== "running") {
+      setPendingDevices([]);
+      return;
+    }
+    let cancel = false;
+    const load = async () => {
+      if (document.hidden) return;
+      const res = await fetch(`/api/agents/${agent.id}/devices`, { cache: "no-store" }).catch(() => null);
+      if (!res || !res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (!cancel && Array.isArray(data?.pending)) setPendingDevices(data.pending);
+    };
+    void load();
+    // Cada `devices list` levanta un CLI Node de OpenClaw (~100 MB): polling espaciado.
+    const t = setInterval(load, 20_000);
+    window.addEventListener("focus", load);
+    return () => {
+      cancel = true;
+      clearInterval(t);
+      window.removeEventListener("focus", load);
+    };
+  }, [agent.id, agent.harness, agent.status]);
+
+  async function approveDevice(requestId: string) {
+    setError("");
+    setApprovingDevice(requestId);
+    try {
+      const res = await fetch(`/api/agents/${agent.id}/devices`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "No se pudo aprobar el navegador");
+        return;
+      }
+      setPendingDevices((prev) => prev.filter((d) => d.requestId !== requestId));
+    } finally {
+      setApprovingDevice("");
+    }
+  }
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" });
@@ -246,7 +295,7 @@ export function AgentDetail({
             {agent.status === "running" && (agent.webUrl || (agent.webLauncher && agent.webPort)) && (
               <a
                 className="btn btn-primary"
-                href={agent.webUrl ?? `http://localhost:${agent.webPort}/`}
+                href={agent.webUrl ? `/dashboard/agents/${agent.id}/webchat` : `http://localhost:${agent.webPort}/`}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -286,12 +335,41 @@ export function AgentDetail({
         </div>
       </div>
 
+      {pendingDevices.length > 0 && (
+        <div className="card border-amber-500/30 bg-amber-500/[0.06] p-4">
+          <p className="text-sm font-medium text-amber-200">Navegador esperando aprobación para el Control UI</p>
+          <p className="mt-1 text-xs text-zinc-400">
+            Abriste el webchat en un navegador nuevo. Aprobalo acá y esa pestaña se conecta sola (no hace falta correr comandos).
+          </p>
+          <div className="mt-3 space-y-2">
+            {pendingDevices.map((d) => (
+              <div key={d.requestId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/8 bg-black/20 px-3 py-2">
+                <div className="min-w-0 text-xs text-zinc-400">
+                  <span className="font-medium text-zinc-200">{d.clientId ?? "navegador"}</span>
+                  {d.platform ? ` · ${d.platform}` : ""}
+                  {d.remoteIp ? ` · IP ${d.remoteIp}` : ""}
+                  <span className="block font-mono text-[11px] text-zinc-600">{d.requestId}</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary px-3 py-1.5 text-xs"
+                  disabled={approvingDevice === d.requestId}
+                  onClick={() => approveDevice(d.requestId)}
+                >
+                  {approvingDevice === d.requestId ? "Aprobando…" : "Aprobar navegador"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {pairingCode && (
         <div className="card border-emerald-500/30 bg-emerald-500/[0.06] p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-medium text-emerald-200">
-                Pairing code del dashboard (se muestra una sola vez, guardalo)
+                {agent.harness === "openclaw" ? "Gateway token de OpenClaw (se muestra una sola vez, guardalo)" : "Pairing code del dashboard (se muestra una sola vez, guardalo)"}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <code className="rounded-md border border-emerald-500/20 bg-black/30 px-3 py-1.5 font-mono text-base tracking-wider text-emerald-100">

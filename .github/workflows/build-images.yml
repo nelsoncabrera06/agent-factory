@@ -33,6 +33,10 @@ jobs:
             file: infra/docker/zeroclaw/Dockerfile
             context: infra/docker/zeroclaw
             tag: "0.9.1"
+          - name: agent-openclaw
+            file: infra/docker/openclaw/Dockerfile
+            context: infra/docker/openclaw
+            tag: "2026.12.14"
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
