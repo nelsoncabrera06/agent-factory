@@ -1,8 +1,9 @@
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { hintSecret, encryptSecret } from "@/lib/crypto";
-import { CHANNELS, HARNESSES, PROVIDERS, REGIONS, SUPPORTED_PROVIDER_IDS, type ChannelId, type HarnessId } from "@/lib/catalog";
+import { CHANNELS, DEPLOY_STEPS, HARNESSES, LOCAL_REGION_ID, PROVIDERS, REGIONS, SUPPORTED_PROVIDER_IDS, type ChannelId, type HarnessId } from "@/lib/catalog";
 import { syncAgents } from "@/lib/provisioner";
+import { allocateLocalPort, containerName, deployLocalAgent, isLocalDockerMode, localImageFor, localImageForAgent } from "@/lib/local-docker";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 
 export async function GET() {
@@ -28,14 +29,20 @@ export async function POST(req: Request) {
     const providerId = str(body.modelProvider, 20);
     const modelId = str(body.modelId, 120);
     const channelId = (str(body.channel, 20) || "none") as ChannelId;
-    const regionId = str(body.region, 30) || "hetzner-fsn1";
+    const requestLocalMode = isLocalDockerMode();
+    const regionId = str(body.region, 30) || (requestLocalMode ? LOCAL_REGION_ID : "hetzner-fsn1");
     const apiKey = str(body.apiKey, 300);
     const channelToken = str(body.channelToken, 300);
     const notes = str(body.notes, 500);
     const opencodeEnabled = body.opencodeEnabled !== false;
+    const wantsWebLauncher = body.webLauncher !== false;
 
     const harness = HARNESSES[harnessId];
     if (!harness) return fail("Harness inválido");
+    const localMode = isLocalDockerMode();
+    if (localMode && !localImageFor(harness.id)) {
+      return fail(`En modo local-docker por ahora solo está la imagen real de PicoClaw. Elegí PicoClaw o volvé a DEPLOY_MODE=demo.`);
+    }
     if (!name || name.length < 2) return fail("Ponele un nombre al agente");
     const provider = PROVIDERS[providerId];
     if (!provider || !SUPPORTED_PROVIDER_IDS.has(providerId)) {
@@ -44,8 +51,13 @@ export async function POST(req: Request) {
     if (!modelId) return fail("Elegí un modelo");
     const channel = CHANNELS[channelId];
     if (!channel) return fail("Canal inválido");
-    const region = REGIONS.find((r) => r.id === regionId);
+    let region = REGIONS.find((r) => r.id === regionId);
     if (!region) return fail("Región inválida");
+    if (localMode && region.provider !== "local") {
+      // Wizard viejo en caché o cliente que manda región cloud: en modo local
+      // el deploy siempre va a Docker local.
+      region = REGIONS.find((r) => r.id === LOCAL_REGION_ID) ?? region;
+    }
 
     const isKnownModel = provider.models.some((m) => m.id === modelId);
     if (!provider.customModel && !isKnownModel) return fail("Modelo inválido para el proveedor elegido");
@@ -57,6 +69,10 @@ export async function POST(req: Request) {
     if (channelId !== "none" && channelToken.length < 6) {
       return fail(`Falta el token de ${channel.name}`);
     }
+
+    // Web launcher (PicoClaw Launcher): solo tiene efecto en modo local-docker por ahora.
+    const webLauncher = localMode && harness.id === "picoclaw" && wantsWebLauncher;
+    const webPort = webLauncher ? await allocateLocalPort() : null;
 
     const agent = await prisma.agent.create({
       data: {
@@ -77,7 +93,10 @@ export async function POST(req: Request) {
         serverType: harness.serverType,
         imageTag: "latest",
         monthlyPriceCents: harness.priceCents,
-        opencodeEnabled,
+        // En local-docker todavía no existe la imagen del worker OpenCode.
+        opencodeEnabled: localMode ? false : opencodeEnabled,
+        webLauncher,
+        webPort,
         notes: notes || null,
         events: {
           create: {
@@ -101,6 +120,61 @@ export async function POST(req: Request) {
         period,
       },
     });
+
+    if (localMode) {
+      const image = localImageForAgent(agent) ?? localImageFor(harness.id)!;
+      const logs: string[] = [];
+      const push = (level: string, message: string) => {
+        logs.push(message);
+        return { agentId: agent.id, level, message };
+      };
+      const pendingEvents = [
+        push("info", "Modo local-docker: generando .env y docker-compose.yml en .af-deploy/"),
+        push("info", `Levantando contenedor real en Docker local (imagen ${image})`),
+        ...(webLauncher && webPort
+          ? [push("info", `Web launcher activado en http://localhost:${webPort} (solo 127.0.0.1)`)]
+          : []),
+        push("info", "Esperando healthcheck /health en :18790"),
+      ];
+      if (opencodeEnabled) {
+        pendingEvents.push(
+          push("warn", "Worker OpenCode no disponible en modo local todavía: se desactivó para este agente.")
+        );
+      }
+
+      const deployed = await deployLocalAgent(agent);
+      if (deployed.ok) {
+        pendingEvents.push(
+          push(
+            "success",
+            `Agente "${agent.name}" online en Docker local. Contenedor ${containerName(agent)} · healthcheck OK · volumen /data persistente.${webLauncher && webPort ? ` Webchat: http://localhost:${webPort}` : ""}`
+          )
+        );
+        const updated = await prisma.agent.update({
+          where: { id: agent.id },
+          data: {
+            status: "running",
+            deployStep: (DEPLOY_STEPS[harness.id] ?? DEPLOY_STEPS.picoclaw).length,
+            events: { create: pendingEvents.map(({ level, message }) => ({ level, message })) },
+          },
+          include: { events: { orderBy: { createdAt: "asc" } } },
+        });
+        return ok({ agent: updated }, 201);
+      }
+
+      pendingEvents.push(
+        push("error", `Deploy local falló: ${deployed.error ?? "error desconocido"}${deployed.logs ? `\n${deployed.logs}` : ""}`)
+      );
+      const failed = await prisma.agent.update({
+        where: { id: agent.id },
+        data: {
+          status: "failed",
+          events: { create: pendingEvents.map(({ level, message }) => ({ level, message })) },
+        },
+        include: { events: { orderBy: { createdAt: "asc" } } },
+      });
+      return ok({ agent: failed }, 201);
+    }
 
     return ok({ agent }, 201);
   });

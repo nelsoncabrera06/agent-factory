@@ -16,3 +16,4 @@ next-env.d.ts
 .next-test
 
 dev_local/
+.af-deploy

@@ -114,6 +114,42 @@ Contexto investigado (nov-2026) para decidir arquitectura de aislamiento. **No s
   3. Deploy real de un agente de prueba en Oracle Always Free (o Hetzner ~€4, destruir después) con imagen real del harness (build desde upstream) + token de Telegram real de @BotFather → ahí sí se prueba Telegram end-to-end.
   4. A futuro: microVM por agente para planes Lite densificados / sandbox de código OpenCode (microVM efímera por tarea).
 
+## Sesión 5 (próxima) — deploy REAL de prueba en Oracle Cloud Always Free
+
+Elegido por Nelson como opción más cercana a la realidad (en lugar de local-docker dummy, aunque Docker 29.9.2 ya está instalado en su Mac de 8 GB y sirve de fallback).
+
+Entorno verificado en su Mac: `docker` OK, `terraform` NO instalado, `oci` CLI NO instalado, `brew` OK (instalar con `brew install terraform oci-cli`).
+
+**Avance (Sesión 5 en curso)**:
+- Imagen real `infra/docker/picoclaw/` creada: `FROM sipeed/picoclaw:v0.3.1` + `entrypoint.sh` que traduce el contrato de env de Agent Factory a `/data/config.json` (PicoClaw usa `model_list`/`channel_list`, no `MODEL_PROVIDER`).
+- Probada en local (Docker Desktop, linux/arm64): `agent -m` respondió `ok` vía OpenRouter (`deepseek/deepseek-v4.1-flash`). Gateway con `--read-only --cap-drop ALL --security-opt no-new-privileges` levanta y `GET :18790/health` da `{"status":"ok"}`.
+- Build multi-arch verificado (`linux/amd64` + `linux/arm64`) con `docker buildx build --platform linux/amd64,linux/arm64 --output type=oci,...`.
+- OpenCode Go probado en PicoClaw: fallaba con `MissingSessionID` (400). Fix en `entrypoint.sh`: `custom_headers: {"x-opencode-session": "af-<AGENT_ID>"}` para `opencode-go`/`opencode-zen`. Verificado con `deepseek-v4.1-flash` → respondió `ok`. Key leída de `API_KEY_OPENCODEGO` en `.env`.
+- Telegram real probado OK: contenedor con `TELEGRAM_BOT_TOKEN` del `.env` conectó como `@neo121289_bot` (polling) y respondió en el chat real (PicoClaw + OpenCode Go `deepseek-v4.1-flash`). Nota: `allow_from` vacío = acepta a cualquiera; falta definir allowlist por usuario.
+- Implementado `DEPLOY_MODE=local-docker`: el wizard crea el contenedor real (PicoClaw) con `.env` + `docker-compose.yml` generados en `.af-deploy/<id>`, espera `/health`, y stop/start/restart/delete y cambio de modelo ejecutan `docker compose` real. En local se desactiva el worker OpenCode y solo PicoClaw tiene imagen. Probado end-to-end por API: crear → running healthy + Telegram conectado → stop → start → delete.
+- Probado desde la UI/landing: crear agente PicoClaw → contenedor real → Telegram responde. Audio sin STT todavía (da error esperable). `max_tool_iterations` se puede subir.
+- Segunda imagen: `infra/docker/picoclaw/Dockerfile.launcher` (`agent-picoclaw-launcher:0.3.1`, ~102 MB vs ~63 MB la gateway) con Web Console en :18800. Wizard paso 3 (modo local + PicoClaw) tiene checkbox **"Web launcher"** default ON: publica `127.0.0.1:<puerto libre>` en vez de la gateway; el detalle muestra botón "Abrir webchat". Campos nuevos `Agent.webLauncher`/`Agent.webPort`. Probado por API (imagen launcher healthy, puerto responde 302) y limpiado.
+- `REGIONS` ahora incluye `local-docker` ("Este equipo (Docker local)") visible solo con `DEPLOY_MODE=local-docker`; wizard arranca en PicoClaw y deshabilita el resto de harnesses en local. ZeroClaw bajado a $12 (mismo tier Lite que PicoClaw).
+- Seguridad: Telegram y LLM son solo salida (polling HTTPS); no hay puertos de entrada por defecto; el launcher agrega puerta de entrada 18800 → bindear a 127.0.0.1 y en prod iría detrás de reverse proxy con HTTPS+auth (Caddy/Traefik/Authelia/Cloudflare Access) o Tailscale. Egress abierto hoy; para prod, proxy de salida con allowlist.
+- Falta: siguiente caso ZeroClaw (armar imagen real + entrypoint propio; evaluar usar binario release en vez de compilar Rust en la Mac), pushear a GHCR, allowlist de Telegram, STT para audios, Oracle.
+
+Checklist para arrancar:
+1. Cuenta Oracle Cloud con Always Free. Instalar `oci` CLI y correr `oci setup config` (genera `~/.oci/config` + API key). Obtener `compartment_id` (OCID) y `availability_domain`.
+2. Generar o usar SSH keypair del operador (`ssh-keygen -t ed25519`) para `ssh_public_key`.
+3. Revisar/probar `infra/terraform/oracle` (borrador nunca aplicado): shape `VM.Standard.A1.Flex` (ARM Always Free hasta 4 OCPU / 24 GB sumando; para Hermes/OpenClaw usar 1-2 OCPU / 6-8 GB). Ojo "Out of host capacity" en A1: reintentar distintas ADs/horarios o caer a `VM.Standard.E2.1.Micro` para una prueba mínima. Revisar `oci_core_images` (Ubuntu 24.04 ARM), subnet/security list (egress abierto; sin ingress extra) y `cloud-init.yaml.tftpl`.
+4. Imagen Docker REAL del harness: hoy no existe. Opciones: (a) construir local con Docker (Mac 8 GB, ok para PicoClaw/Hermes liviano) y pushear a GHCR (`docker buildx --platform linux/arm64`); (b) build en GitHub Actions y push a `ghcr.io/<user>/agent-<harness>:<tag>` (mejor para Mac chica, requiere repo). Empezar por **PicoClaw** (más liviano y simple de levantar) o **Hermes** si el build es viable. Verificar puerto real de `/health` (el compose de la app usa 18790 como placeholder).
+5. Para probar Telegram de verdad: token de @BotFather + API key real del proveedor elegido (OpenRouter/OpenCode/DeepSeek…). Armar `.env` y `docker-compose.yml` reales, cloud-init los escribe, `docker compose up -d` en la VPS y chatear con el bot.
+6. Al terminar la prueba: `terraform destroy` (no dejar recursos; Always Free no cobra pero evita sorpresas).
+7. Si funciona, recién ahí conectar el botón "Desplegar" de la app a este flujo real (`LiveProvisioner` + workflow `provision.yml` + state remoto).
+
+## Notas de producto / mejoras a futuro (charla Dic-2026)
+
+- **Confiabilidad del deploy**: healthchecks, logs accesibles, rollback a versión anterior, secretos bien manejados.
+- **Seguridad**: microVM o sandbox más fuerte por agente para clientes reales, egress restringido con proxy/allowlist.
+- **Operación**: pagos reales, soporte, allowlist de Telegram por usuario, métricas de costo por agente, límites de uso.
+- **Validación comercial**: el valor vs. "yo mismo corro OpenClaw en un VPS de $4" es ahorrarle el trabajo técnico al no técnico + soporte; validar disposición a pagar.
+- **Escala**: Kubernetes/k3s/Nomad o microVM recién cuando haya muchos agentes o densificación; no sumar orquestación antes de tener usuarios.
+
 ## Próximos pasos (post-MVP)
 
 1. Deploy real: implementar `TerraformProvisioner` (llamada a GitHub Actions `repository_dispatch` → `terraform apply`) detrás de la misma interfaz que el provisioner simulado; `DEPLOY_MODE=live`.

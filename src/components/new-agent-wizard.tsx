@@ -8,6 +8,7 @@ import {
   CHANNEL_LIST,
   FEATURED_PROVIDERS,
   HARNESS_LIST,
+  LOCAL_REGION_ID,
   MORE_PROVIDERS,
   PLANS,
   REGIONS,
@@ -21,7 +22,7 @@ import {
 
 const CUSTOM_MODEL = "__custom__";
 
-export function NewAgentWizard() {
+export function NewAgentWizard({ localMode = false }: { localMode?: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [error, setError] = useState("");
@@ -29,7 +30,7 @@ export function NewAgentWizard() {
   const [showMore, setShowMore] = useState(false);
   const [requestDone, setRequestDone] = useState<{ providerName: string; modelId: string } | null>(null);
 
-  const [harness, setHarness] = useState<HarnessId>("hermes");
+  const [harness, setHarness] = useState<HarnessId>(localMode ? "picoclaw" : "hermes");
   const [providerId, setProviderId] = useState("openrouter");
   const [modelId, setModelId] = useState(FEATURED_PROVIDERS.find((p) => p.id === "openrouter")!.models[0].id);
   const [customModel, setCustomModel] = useState("");
@@ -42,8 +43,9 @@ export function NewAgentWizard() {
   const [name, setName] = useState("");
   const [channel, setChannel] = useState<ChannelId>("telegram");
   const [channelToken, setChannelToken] = useState("");
-  const [region, setRegion] = useState("hetzner-fsn1");
+  const [region, setRegion] = useState(localMode ? LOCAL_REGION_ID : "hetzner-fsn1");
   const [opencodeEnabled, setOpencodeEnabled] = useState(true);
+  const [webLauncher, setWebLauncher] = useState(true);
   const [notes, setNotes] = useState("");
 
   const h = HARNESS_LIST.find((x) => x.id === harness)!;
@@ -51,7 +53,8 @@ export function NewAgentWizard() {
   const provider: ProviderDef | null = isOther ? null : FEATURED_PROVIDERS.concat(MORE_PROVIDERS).find((p) => p.id === providerId) ?? null;
   const effectiveModel = isOther ? otherModel.trim() : modelId === CUSTOM_MODEL ? customModel.trim() : modelId;
   const channelDef = CHANNEL_LIST.find((c) => c.id === channel)!;
-  const regionDef = REGIONS.find((r) => r.id === region)!;
+  const regionOptions = localMode ? REGIONS.filter((r) => r.provider === "local") : REGIONS.filter((r) => r.provider !== "local");
+  const regionDef = (REGIONS.find((r) => r.id === region) ?? regionOptions[0])!;
   const opencodeAvailable = harness === "openclaw" || harness === "hermes";
 
   const stepError = useMemo(() => {
@@ -136,6 +139,7 @@ export function NewAgentWizard() {
           channelToken: channel !== "none" ? channelToken.trim() : undefined,
           region,
           opencodeEnabled: opencodeAvailable && opencodeEnabled,
+          webLauncher: localMode && harness === "picoclaw" ? webLauncher : false,
           notes: notes.trim() || undefined,
         }),
       });
@@ -221,16 +225,28 @@ export function NewAgentWizard() {
           <div>
             <h2 className="text-lg font-semibold text-white">¿Qué harness querés?</h2>
             <p className="mt-1 text-sm text-zinc-400">Cada agente corre un solo motor, aislado en su propio contenedor.</p>
+            {localMode && (
+              <p className="mt-3 rounded-lg border border-violet-500/25 bg-violet-500/[0.08] px-3 py-2 text-xs text-violet-200/90">
+                Modo local activo (Docker en este equipo): por ahora solo está la imagen real de PicoClaw. El contenedor se crea de verdad y podés verlo con <span className="font-mono">docker ps</span>.
+              </p>
+            )}
             <div className="mt-5 grid gap-3 md:grid-cols-2">
               {HARNESS_LIST.map((x) => {
                 const active = harness === x.id;
+                const localUnsupported = localMode && x.id !== "picoclaw";
                 return (
                   <button
                     key={x.id}
                     type="button"
-                    onClick={() => pickHarness(x)}
+                    onClick={() => !localUnsupported && pickHarness(x)}
+                    disabled={localUnsupported}
+                    title={localUnsupported ? "En modo local por ahora solo está la imagen real de PicoClaw" : undefined}
                     className={`rounded-xl border p-4 text-left transition ${
-                      active ? "border-violet-500/60 bg-violet-500/10 ring-1 ring-violet-500/30" : "border-white/8 bg-white/[0.02] hover:border-white/20"
+                      localUnsupported
+                        ? "cursor-not-allowed border-white/5 bg-white/[0.01] opacity-40"
+                        : active
+                          ? "border-violet-500/60 bg-violet-500/10 ring-1 ring-violet-500/30"
+                          : "border-white/8 bg-white/[0.02] hover:border-white/20"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -440,7 +456,7 @@ export function NewAgentWizard() {
         {/* STEP 3 */}
         {step === 3 && !isOther && (
           <div>
-            <h2 className="text-lg font-semibold text-white">Canal, nombre y servidor</h2>
+            <h2 className="text-lg font-semibold text-white">{localMode ? "Canal, nombre y deploy local" : "Canal, nombre y servidor"}</h2>
             <p className="mt-1 text-sm text-zinc-400">Con esto ya lo desplegamos. Vas a ver el progreso en vivo.</p>
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -488,7 +504,7 @@ export function NewAgentWizard() {
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-zinc-400">Región del servidor</label>
                 <select className="input" value={region} onChange={(e) => setRegion(e.target.value)}>
-                  {REGIONS.map((r) => (
+                  {regionOptions.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.label} — {r.note}
                     </option>
@@ -497,7 +513,9 @@ export function NewAgentWizard() {
                 <p className="mt-1.5 text-[11px] text-zinc-500">
                   {regionDef.provider === "oracle"
                     ? "Oracle Always Free: ideal para probar a costo $0 (sujeto a disponibilidad de la región)."
-                    : "Hetzner: producción estable, ~€4/mes de costo de infra."}
+                    : regionDef.provider === "local"
+                      ? "Docker en esta máquina: contenedor real, sin costo ni VPS. El deploy queda en .af-deploy/ local."
+                      : "Hetzner: producción estable, ~€4/mes de costo de infra."}
                 </p>
               </div>
               <div className="sm:col-span-2">
@@ -505,6 +523,18 @@ export function NewAgentWizard() {
                 <textarea className="input min-h-[72px]" placeholder="¿Para qué lo vas a usar?" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
               </div>
             </div>
+
+            {localMode && harness === "picoclaw" && (
+              <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-white/8 bg-white/[0.02] p-3.5">
+                <input type="checkbox" className="mt-0.5 accent-violet-500" checked={webLauncher} onChange={(e) => setWebLauncher(e.target.checked)} />
+                <span className="text-sm">
+                  <span className="font-medium text-zinc-200">Web launcher (acceso desde la interfaz web)</span>
+                  <span className="mt-1 block text-xs leading-relaxed text-zinc-400">
+                    Levanta la Web Console de PicoClaw en un puerto libre de <span className="font-mono">127.0.0.1</span> (solo accesible desde este equipo) con login propio y chat gráfico. Si lo destildás, usa la imagen gateway más liviana (solo Telegram/CLI).
+                  </span>
+                </span>
+              </label>
+            )}
 
             {opencodeAvailable && (
               <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-white/8 bg-white/[0.02] p-3.5">
@@ -531,6 +561,9 @@ export function NewAgentWizard() {
                 <Row k="Región" v={regionDef.label} />
                 <Row k="Recursos" v={`${h.vcpu} vCPU · ${h.memoryMb} MB RAM · ${h.diskGb} GB`} />
                 <Row k="OpenCode" v={opencodeAvailable && opencodeEnabled ? "Incluido" : "No"} />
+                {localMode && harness === "picoclaw" && (
+                  <Row k="Web launcher" v={webLauncher ? "Incluido (localhost)" : "No (imagen gateway)"} />
+                )}
               </dl>
               <div className="mt-3 flex items-center justify-between border-t border-white/8 pt-3">
                 <span className="text-zinc-400">Plan {PLANS[h.tier].name} · mensual</span>

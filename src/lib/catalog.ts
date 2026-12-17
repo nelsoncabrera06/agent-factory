@@ -55,7 +55,7 @@ export const HARNESSES: Record<HarnessId, HarnessDef> = {
     ram: "~5 MB",
     accent: "bg-orange-500/15 text-orange-300 border-orange-500/30",
     tier: "lite",
-    priceCents: 1500,
+    priceCents: 1200,
     vcpu: 1,
     memoryMb: 512,
     diskGb: 10,
@@ -120,11 +120,18 @@ export const PLANS: Record<PlanTier, { name: string; priceCents: number; limits:
 export interface RegionDef {
   id: string;
   label: string;
-  provider: "hetzner" | "oracle";
+  provider: "hetzner" | "oracle" | "local";
   note: string;
 }
 
+export const LOCAL_REGION_ID = "local-docker";
+
+/**
+ * Regiones de deploy. La primera es el Docker local de la máquina (solo disponible
+ * con DEPLOY_MODE=local-docker); las demás son VPS reales.
+ */
 export const REGIONS: RegionDef[] = [
+  { id: LOCAL_REGION_ID, label: "Este equipo (Docker local)", provider: "local", note: "Prueba local · $0" },
   { id: "hetzner-fsn1", label: "Hetzner Falkenstein", provider: "hetzner", note: "Alemania · producción" },
   { id: "hetzner-nbg1", label: "Hetzner Nuremberg", provider: "hetzner", note: "Alemania · producción" },
   { id: "hetzner-hel1", label: "Hetzner Helsinki", provider: "hetzner", note: "Finlandia · producción" },

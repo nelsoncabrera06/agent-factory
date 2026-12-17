@@ -3,6 +3,7 @@ import { HttpError, requireUser } from "@/lib/auth";
 import { syncAgent } from "@/lib/provisioner";
 import { ok, readJson, str, withErrors } from "@/lib/api";
 import { PROVIDERS } from "@/lib/catalog";
+import { deployLocalAgent, isLocalDockerMode, removeLocalAgent } from "@/lib/local-docker";
 
 interface Ctx {
   params: Promise<{ id: string }>;
@@ -53,6 +54,18 @@ export async function PATCH(req: Request, ctx: Ctx) {
     await prisma.agentEvent.create({
       data: { agentId: agent.id, level: "info", message: "Configuración actualizada desde el panel" },
     });
+    if (isLocalDockerMode() && updated.status === "running") {
+      const res = await deployLocalAgent(updated, { recreate: true });
+      await prisma.agentEvent.create({
+        data: {
+          agentId: agent.id,
+          level: res.ok ? "success" : "error",
+          message: res.ok
+            ? "Contenedor recreado en local con la nueva configuración · healthcheck OK."
+            : `No se pudo aplicar la config en el contenedor local: ${res.error ?? "error desconocido"}`,
+        },
+      });
+    }
     return ok({ agent: updated });
   });
 }
@@ -62,6 +75,12 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     const user = await requireUser();
     const { id } = await ctx.params;
     const agent = await ownedAgent(user.id, id);
+    if (isLocalDockerMode()) {
+      const res = await removeLocalAgent(agent);
+      if (!res.ok) {
+        console.error("[local-docker] no se pudo eliminar contenedor:", res.error);
+      }
+    }
     await prisma.agent.delete({ where: { id: agent.id } });
     return ok({ ok: true });
   });

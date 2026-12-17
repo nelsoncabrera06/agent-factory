@@ -1,0 +1,17 @@
+# Agent Factory — variante con Web Console (Launcher) de PicoClaw.
+# Misma base multi-arch fijada + mismo entrypoint; agrega el binario picoclaw-launcher
+# y la UI web embebida (~40 MB extra vs la imagen gateway).
+FROM docker.io/sipeed/picoclaw:v0.3.1-launcher
+
+ENV HOME=/data \
+    DATA_DIR=/data \
+    PICOCLAW_HOME=/data \
+    PICOCLAW_CONFIG=/data/config.json \
+    TMPDIR=/tmp \
+    PICOCLAW_LAUNCHER=1
+
+COPY entrypoint.sh /usr/local/bin/af-entrypoint.sh
+RUN chmod +x /usr/local/bin/af-entrypoint.sh
+
+EXPOSE 18800
+ENTRYPOINT ["/usr/local/bin/af-entrypoint.sh"]

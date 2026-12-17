@@ -52,6 +52,8 @@ model Agent {
   imageTag          String       @default("latest")
   monthlyPriceCents Int
   opencodeEnabled   Boolean      @default(true)
+  webLauncher       Boolean      @default(false)
+  webPort           Int?
   notes             String?
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt

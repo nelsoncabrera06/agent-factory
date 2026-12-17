@@ -31,6 +31,8 @@ export interface AgentDetailData {
   imageTag: string;
   monthlyPriceCents: number;
   opencodeEnabled: boolean;
+  webLauncher: boolean;
+  webPort: number | null;
   notes: string | null;
   apiKeyHint: string | null;
   deployStartedAt: string;
@@ -225,6 +227,16 @@ export function AgentDetail({ initialAgent, initialEvents }: { initialAgent: Age
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            {agent.status === "running" && agent.webLauncher && agent.webPort && (
+              <a
+                className="btn btn-primary"
+                href={`http://localhost:${agent.webPort}/`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Abrir webchat ↗
+              </a>
+            )}
             {agent.status === "running" && (
               <>
                 <button className="btn btn-ghost" onClick={() => act("restart")} disabled={!!busy}>

@@ -1,6 +1,7 @@
 import "server-only";
 import type { Agent } from "@prisma/client";
 import { prisma } from "./db";
+import { isLocalDockerMode, localDeployExists } from "./local-docker";
 import {
   CHANNELS,
   DEPLOY_STEPS,
@@ -30,6 +31,25 @@ export function progressPercent(agent: Pick<Agent, "harness" | "status" | "deplo
  * En producción se reemplaza por el disparador real de Terraform/Actions.
  */
 export async function syncAgent(agent: Agent): Promise<Agent> {
+  if (isLocalDockerMode()) {
+    // En local-docker todo agente corriendo/detenido debe tener su deploy real en disco.
+    // Los agentes demo del seed no lo tienen: se marcan como fallidos una sola vez.
+    if ((agent.status === "running" || agent.status === "stopped") && !localDeployExists(agent)) {
+      const [updated] = await prisma.$transaction([
+        prisma.agent.update({ where: { id: agent.id }, data: { status: "failed", deployStep: 0 } }),
+        prisma.agentEvent.create({
+          data: {
+            agentId: agent.id,
+            level: "warn",
+            message:
+              "Modo local-docker: este agente no tiene contenedor local (datos demo). Creá uno nuevo desde el wizard para desplegarlo de verdad.",
+          },
+        }),
+      ]);
+      return updated;
+    }
+    return agent;
+  }
   if (agent.status !== "queued" && agent.status !== "provisioning") return agent;
   const steps = DEPLOY_STEPS[agent.harness as HarnessId] ?? DEPLOY_STEPS.picoclaw;
   const elapsed = Date.now() - new Date(agent.deployStartedAt).getTime();

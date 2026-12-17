@@ -18,7 +18,7 @@ export default async function NewAgentPage() {
           Un agente = un harness = su propio contenedor y volumen de datos. Tres pasos y listo.
         </p>
       </div>
-      <NewAgentWizard />
+      <NewAgentWizard localMode={process.env.DEPLOY_MODE === "local-docker"} />
     </div>
   );
 }

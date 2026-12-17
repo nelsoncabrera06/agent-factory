@@ -31,6 +31,8 @@ export default async function AgentDetailPage({ params }: { params: Promise<{ id
     imageTag: synced.imageTag,
     monthlyPriceCents: synced.monthlyPriceCents,
     opencodeEnabled: synced.opencodeEnabled,
+    webLauncher: synced.webLauncher,
+    webPort: synced.webPort,
     notes: synced.notes,
     apiKeyHint: synced.apiKeyHint,
     deployStartedAt: synced.deployStartedAt.toISOString(),
