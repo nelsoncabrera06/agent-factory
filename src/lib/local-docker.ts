@@ -119,7 +119,7 @@ async function writeLocalDeployFiles(agent: Agent): Promise<{ ok: true; dir: str
   await mkdir(dir, { recursive: true });
 
   // En local no existe todavía el worker OpenCode: desactivamos ese servicio para no
-  // intentar bajar ghcr.io/agent-factory/agent-opencode.
+  // intentar bajar ghcr.io/nelsoncabrera06/agent-opencode.
   const bundle = generateAgentConfig({ ...agent, opencodeEnabled: false });
   let compose = bundle.dockerCompose.replace(/^ {4}image: .*$/m, `    image: ${image}`);
   if (agent.harness === "zeroclaw") {

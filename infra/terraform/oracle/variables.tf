@@ -16,7 +16,7 @@ variable "harness" {
 
 variable "image" {
   type        = string
-  default     = "ghcr.io/agent-factory/agent-picoclaw:latest"
+  default     = "ghcr.io/nelsoncabrera06/agent-picoclaw:latest"
   description = "Imagen OCI del harness"
 }
 

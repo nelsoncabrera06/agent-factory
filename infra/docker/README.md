@@ -4,11 +4,11 @@ Una imagen por harness, un contenedor por agente, un solo harness por instancia:
 
 | Harness  | Imagen (GHCR)                          | Base upstream sugerida                                  | RAM guía |
 |----------|----------------------------------------|---------------------------------------------------------|----------|
-| PicoClaw | `ghcr.io/agent-factory/agent-picoclaw` | `sipeed/picoclaw` (Go, MIT)                              | ~15 MB   |
-| ZeroClaw | `ghcr.io/agent-factory/agent-zeroclaw` | `zeroclaw-labs/zeroclaw` (Rust, MIT)                     | ~5 MB    |
-| OpenClaw | `ghcr.io/agent-factory/agent-openclaw` | `openclaw/openclaw` (TypeScript, MIT)                    | ~1–2 GB  |
-| Hermes   | `ghcr.io/agent-factory/agent-hermes`   | `NousResearch/hermes-agent` (Python, MIT/Apache-2.0)     | ~2–4 GB  |
-| OpenCode | `ghcr.io/agent-factory/agent-opencode` | `sst/opencode` (worker de código aislado)                | 512 MB+  |
+| PicoClaw | `ghcr.io/nelsoncabrera06/agent-picoclaw` | `sipeed/picoclaw` (Go, MIT)                              | ~15 MB   |
+| ZeroClaw | `ghcr.io/nelsoncabrera06/agent-zeroclaw` | `zeroclaw-labs/zeroclaw` (Rust, MIT)                     | ~5 MB    |
+| OpenClaw | `ghcr.io/nelsoncabrera06/agent-openclaw` | `openclaw/openclaw` (TypeScript, MIT)                    | ~1–2 GB  |
+| Hermes   | `ghcr.io/nelsoncabrera06/agent-hermes`   | `NousResearch/hermes-agent` (Python, MIT/Apache-2.0)     | ~2–4 GB  |
+| OpenCode | `ghcr.io/nelsoncabrera06/agent-opencode` | `sst/opencode` (worker de código aislado)                | 512 MB+  |
 
 > Las URLs de upstream son puntos de partida; al construir las imágenes reales hay que fijar tags/commits exactos y verificar los nombres de binarios y el puerto `/health` (el template usa 18790 como ejemplo).
 

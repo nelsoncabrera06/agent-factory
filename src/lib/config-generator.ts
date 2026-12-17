@@ -188,7 +188,7 @@ function opencodeService(agent: Agent, agentMemoryMb: number): string {
   return `
   # Worker de código aislado: el orquestador lo invoca y sólo recibe el resumen final
   opencode:
-    image: ghcr.io/agent-factory/agent-opencode:${agent.imageTag}
+    image: ghcr.io/nelsoncabrera06/agent-opencode:${agent.imageTag}
     container_name: af-opencode-${agent.id.slice(0, 8)}
     restart: unless-stopped
     read_only: true
