@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { getCurrentUser, HttpError, requireUser } from "@/lib/auth";
+import { HttpError, requireUser, requireWritableUser } from "@/lib/auth";
 import { verifyPassword } from "@/lib/crypto";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 import { REGIONS } from "@/lib/catalog";
@@ -39,7 +39,7 @@ export async function GET() {
 
 export async function PATCH(req: Request) {
   return withErrors(async () => {
-    const user = await requireUser();
+    const user = await requireWritableUser();
     const body = await readJson(req);
     const name = str(body.name, 80);
     const company = str(body.company, 120);
@@ -55,7 +55,7 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   return withErrors(async () => {
-    const user = await requireUser();
+    const user = await requireWritableUser();
     const body = await readJson(req);
     const password = str(body.password, 200);
     if (!password || !verifyPassword(password, user.passwordHash)) {

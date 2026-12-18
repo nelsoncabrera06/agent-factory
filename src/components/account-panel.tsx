@@ -9,7 +9,7 @@ interface AccountData {
   stats: { agentsCount: number; runningCount: number; monthlyCents: number; plans: string[]; invoices: { number: string; description: string; amountCents: number; period: string; status: string }[] };
 }
 
-export function AccountPanel() {
+export function AccountPanel({ readOnly = false }: { readOnly?: boolean }) {
   const router = useRouter();
   const [data, setData] = useState<AccountData | null>(null);
   const [name, setName] = useState("");
@@ -34,6 +34,7 @@ export function AccountPanel() {
   useEffect(() => { void load(); }, []);
 
   async function saveProfile() {
+    if (readOnly) return;
     setSaving(true); setMsg(""); setError("");
     try {
       const res = await fetch("/api/account", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, company }) });
@@ -44,6 +45,7 @@ export function AccountPanel() {
   }
 
   async function changePassword() {
+    if (readOnly) return;
     setChangingPass(true); setMsg(""); setError("");
     try {
       const res = await fetch("/api/account/password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currentPassword, newPassword }) });
@@ -54,6 +56,7 @@ export function AccountPanel() {
   }
 
   async function deleteAccount() {
+    if (readOnly) return;
     if (!window.confirm("¿Borrar tu cuenta y TODOS tus agentes/recursos? No se puede deshacer.")) return;
     setDeleting(true); setMsg(""); setError("");
     try {
@@ -84,8 +87,8 @@ export function AccountPanel() {
             <p className="mt-1 text-lg font-semibold text-white">{u.email}</p>
             <p className="text-xs text-zinc-500">Miembro desde {new Date(u.createdAt).toLocaleDateString("es-AR")}</p>
           </div>
-          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${u.role === "admin" ? "bg-violet-500/20 text-violet-200" : "bg-white/10 text-zinc-300"}`}>
-            {u.role === "admin" ? "Administrador" : "Usuario"}
+          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${u.role === "admin" ? "bg-violet-500/20 text-violet-200" : u.role === "demo" ? "bg-amber-500/20 text-amber-200" : "bg-white/10 text-zinc-300"}`}>
+            {u.role === "admin" ? "Administrador" : u.role === "demo" ? "Modo demo (solo lectura)" : "Usuario"}
           </span>
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -101,19 +104,25 @@ export function AccountPanel() {
         </div>
       </section>
 
+      {readOnly && (
+        <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-200">
+          Modo demo: los datos de esta cuenta son de ejemplo y no se pueden modificar.
+        </div>
+      )}
+
       <section className="card p-5">
         <h2 className="text-base font-semibold text-white">Datos personales</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-400">Nombre</label>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
+            <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} disabled={readOnly} />
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-400">Empresa</label>
-            <input className="input" value={company} onChange={(e) => setCompany(e.target.value)} maxLength={120} />
+            <input className="input" value={company} onChange={(e) => setCompany(e.target.value)} maxLength={120} disabled={readOnly} />
           </div>
         </div>
-        <button className="btn btn-primary mt-4" onClick={saveProfile} disabled={saving}>{saving ? "Guardando…" : "Guardar cambios"}</button>
+        <button className="btn btn-primary mt-4" onClick={saveProfile} disabled={saving || readOnly}>{saving ? "Guardando…" : "Guardar cambios"}</button>
       </section>
 
       <section className="card p-5">
@@ -128,7 +137,7 @@ export function AccountPanel() {
             <input className="input" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
           </div>
         </div>
-        <button className="btn btn-primary mt-4" onClick={changePassword} disabled={changingPass || !currentPassword || newPassword.length < 8}>
+        <button className="btn btn-primary mt-4" onClick={changePassword} disabled={changingPass || readOnly || !currentPassword || newPassword.length < 8}>
           {changingPass ? "Cambiando…" : "Cambiar contraseña"}
         </button>
       </section>
@@ -155,7 +164,7 @@ export function AccountPanel() {
         <p className="mt-1 text-xs text-zinc-500">Borra tu cuenta, tus agentes, contenedores/VMs y datos asociados. Requiere tu contraseña.</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <input className="input max-w-xs" type="password" placeholder="Tu contraseña" value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)} />
-          <button className="btn btn-danger" onClick={deleteAccount} disabled={deleting || !deletePassword}>
+          <button className="btn btn-danger" onClick={deleteAccount} disabled={deleting || readOnly || !deletePassword}>
             {deleting ? "Borrando…" : "Borrar mi cuenta"}
           </button>
         </div>

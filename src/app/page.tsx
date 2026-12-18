@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { HARNESS_LIST, PROVIDER_LIST, formatMoney } from "@/lib/catalog";
 import { Logo } from "@/components/logo";
 import { CheckIcon } from "@/components/icons";
+import { DemoButton } from "@/components/demo-button";
 
 export const dynamic = "force-dynamic";
 
@@ -56,13 +57,12 @@ export default async function LandingPage() {
             <a href="#seguridad" className="hover:text-white transition">Seguridad</a>
           </nav>
           <div className="flex items-center gap-2">
+            <DemoButton />
+            <Link href="/login" className="btn btn-ghost">Ingresar</Link>
             {user ? (
               <Link href="/dashboard" className="btn btn-primary">Ir a mi panel</Link>
             ) : (
-              <>
-                <Link href="/login" className="btn btn-ghost hidden sm:inline-flex">Ingresar</Link>
-                <Link href="/register" className="btn btn-primary">Crear mi agente</Link>
-              </>
+              <Link href="/register" className="btn btn-primary">Crear mi agente</Link>
             )}
           </div>
         </div>

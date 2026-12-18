@@ -17,18 +17,26 @@ function hashPassword(password: string): string {
   return `${salt}:${crypto.scryptSync(password, salt, 64).toString("hex")}`;
 }
 
-async function main() {
-  const email = "demo@agentfactory.dev";
-  await prisma.user.deleteMany({ where: { email } });
+const DEMO_EMAIL = "invitado@agentfactory.dev";
+
+async function seedAccount(opts: {
+  email: string;
+  name: string;
+  company: string;
+  role: string;
+  password: string;
+  creditsCents: number;
+}) {
+  await prisma.user.deleteMany({ where: { email: opts.email } });
 
   const user = await prisma.user.create({
     data: {
-      email,
-      name: "Nelson Cabrera",
-      company: "Agent Factory Demo",
-      role: "admin",
-      passwordHash: hashPassword("demo1234"),
-      creditsCents: 1850,
+      email: opts.email,
+      name: opts.name,
+      company: opts.company,
+      role: opts.role,
+      passwordHash: hashPassword(opts.password),
+      creditsCents: opts.creditsCents,
     },
   });
 
@@ -140,7 +148,8 @@ async function main() {
     { number: "AF-2026-0009", description: "Recarga de créditos gateway ($20 + 25% markup)", amountCents: 2500, period: "2026-11", agentId: null, createdAt: past(60 * 24 * 15) },
   ];
   for (const inv of invoiceData) {
-    await prisma.invoice.create({ data: { ...inv, userId: user.id } });
+    const number = opts.role === "demo" ? inv.number.replace("AF-2026-", "AF-DEMO-") : inv.number;
+    await prisma.invoice.create({ data: { ...inv, number, userId: user.id } });
   }
 
   await prisma.ledgerEntry.createMany({
@@ -161,9 +170,31 @@ async function main() {
     },
   });
 
+  return user;
+}
+
+async function main() {
+  if (process.env.SEED_DEMO_ONLY !== "1") {
+    await seedAccount({
+      email: "demo@agentfactory.dev",
+      name: "Nelson Cabrera",
+      company: "Agent Factory Demo",
+      role: "admin",
+      password: "demo1234",
+      creditsCents: 1850,
+    });
+  }
+  await seedAccount({
+    email: DEMO_EMAIL,
+    name: "Visitante Demo",
+    company: "Modo demo",
+    role: "demo",
+    password: "demo1234",
+    creditsCents: 1850,
+  });
   console.log("Seed listo:");
-  console.log("  usuario: demo@agentfactory.dev");
-  console.log("  pass:    demo1234");
+  console.log("  admin: demo@agentfactory.dev / demo1234");
+  console.log("  demo (solo lectura):", DEMO_EMAIL, "/ demo1234");
 }
 
 main()

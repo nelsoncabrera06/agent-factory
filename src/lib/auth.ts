@@ -2,6 +2,7 @@ import "server-only";
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { prisma } from "./db";
+import { isDemoRole } from "./roles";
 
 const COOKIE = "af_session";
 const MAX_AGE_DAYS = 30;
@@ -52,5 +53,14 @@ export class HttpError extends Error {
 export async function requireUser() {
   const user = await getCurrentUser();
   if (!user) throw new HttpError(401, "No autenticado");
+  return user;
+}
+
+/** Igual que requireUser, pero bloquea cuentas demo (solo lectura). */
+export async function requireWritableUser() {
+  const user = await requireUser();
+  if (isDemoRole(user.role)) {
+    throw new HttpError(403, "Estás en modo demo: podés navegar todo el panel, pero no crear ni modificar nada.");
+  }
   return user;
 }

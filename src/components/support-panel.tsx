@@ -25,10 +25,12 @@ export function SupportPanel({
   initialTickets,
   providerRequests,
   userName,
+  readOnly = false,
 }: {
   initialTickets: TicketData[];
   providerRequests: ProviderRequestData[];
   userName: string;
+  readOnly?: boolean;
 }) {
   const [tickets, setTickets] = useState(initialTickets);
   const [subject, setSubject] = useState("");
@@ -39,6 +41,7 @@ export function SupportPanel({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (readOnly) return;
     setError("");
     setOkMsg("");
     setBusy(true);
@@ -70,6 +73,7 @@ export function SupportPanel({
     <div className="grid gap-5 lg:grid-cols-[0.85fr_1.15fr]">
       <section className="card h-fit p-5">
         <h2 className="text-base font-semibold text-white">Abrir un ticket</h2>
+        {readOnly && <p className="mt-1 text-sm text-zinc-500">En modo demo no se pueden crear tickets.</p>}
         <form onSubmit={submit} className="mt-4 space-y-3.5">
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-400">Asunto</label>
@@ -81,7 +85,7 @@ export function SupportPanel({
           </div>
           {error && <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
           {okMsg && <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">{okMsg}</p>}
-          <button className="btn btn-primary w-full" disabled={busy}>{busy ? "Enviando…" : "Enviar ticket"}</button>
+          <button className="btn btn-primary w-full" disabled={busy || readOnly} title={readOnly ? "Modo demo: solo lectura" : undefined}>{busy ? "Enviando…" : "Enviar ticket"}</button>
           <p className="text-[11px] leading-relaxed text-zinc-500">
             El plan incluye soporte para incidencias y configuración de canales. Desarrollos a medida (skills custom, integraciones) se cotizan aparte.
           </p>

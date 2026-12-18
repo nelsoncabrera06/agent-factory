@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { requireUser, requireWritableUser } from "@/lib/auth";
 import { hintSecret, encryptSecret } from "@/lib/crypto";
 import { CHANNELS, DEPLOY_STEPS, GCP_DEFAULT_REGION_ID, HARNESSES, HOMELAB_REGION_ID, LOCAL_REGION_ID, PROVIDERS, REGIONS, SUPPORTED_PROVIDER_IDS, healthPortFor, type ChannelId, type HarnessId } from "@/lib/catalog";
 import { syncAgents } from "@/lib/provisioner";
@@ -24,7 +24,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   return withErrors(async () => {
-    const user = await requireUser();
+    const user = await requireWritableUser();
     const body = await readJson(req);
 
     const name = str(body.name, 60);

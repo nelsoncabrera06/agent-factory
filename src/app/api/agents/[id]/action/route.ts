@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { HttpError, requireUser } from "@/lib/auth";
+import { HttpError, requireWritableUser } from "@/lib/auth";
 import { syncAgent } from "@/lib/provisioner";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 import { DEPLOY_STEPS, REGIONS, type HarnessId } from "@/lib/catalog";
@@ -13,7 +13,7 @@ interface Ctx {
 
 export async function POST(req: Request, ctx: Ctx) {
   return withErrors(async () => {
-    const user = await requireUser();
+    const user = await requireWritableUser();
     const { id } = await ctx.params;
     const found = await prisma.agent.findUnique({ where: { id } });
     if (!found || found.userId !== user.id) throw new HttpError(404, "Agente no encontrado");

@@ -58,8 +58,8 @@ export function AdminUsers() {
                   <p className="text-xs text-zinc-500">{u.email}{u.company ? ` · ${u.company}` : ""}</p>
                 </td>
                 <td className="px-4 py-3">
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${u.role === "admin" ? "bg-violet-500/20 text-violet-200" : "bg-white/10 text-zinc-300"}`}>
-                    {u.role === "admin" ? "admin" : "user"}
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${u.role === "admin" ? "bg-violet-500/20 text-violet-200" : u.role === "demo" ? "bg-amber-500/20 text-amber-200" : "bg-white/10 text-zinc-300"}`}>
+                    {u.role === "admin" ? "admin" : u.role === "demo" ? "demo" : "user"}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-zinc-300">{u._count.agents}</td>

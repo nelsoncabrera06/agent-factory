@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { HttpError, requireUser } from "@/lib/auth";
+import { HttpError, requireUser, requireWritableUser } from "@/lib/auth";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 import { listPendingOpenClawDevices, approveOpenClawDevice } from "@/lib/openclaw-devices";
 
@@ -28,7 +28,7 @@ export async function GET(_req: Request, ctx: Ctx) {
 /** Aprueba un navegador puntual: { requestId }. */
 export async function POST(req: Request, ctx: Ctx) {
   return withErrors(async () => {
-    const user = await requireUser();
+    const user = await requireWritableUser();
     const { id } = await ctx.params;
     const agent = await ownedAgent(user.id, id);
     const body = await readJson(req);

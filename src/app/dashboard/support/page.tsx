@@ -40,7 +40,7 @@ export default async function SupportPage() {
           Configuración de canales, skills, migraciones o lo que necesites. Te responde una persona del equipo.
         </p>
       </div>
-      <SupportPanel initialTickets={data} providerRequests={reqs} userName={user.name} />
+      <SupportPanel initialTickets={data} providerRequests={reqs} userName={user.name} readOnly={user.role === "demo"} />
     </div>
   );
 }

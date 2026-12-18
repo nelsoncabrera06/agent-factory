@@ -37,6 +37,7 @@ export function NewAgentWizard({
   const demoMode = !localMode && !cloudMode && !homelabMode;
   const remoteMode = !demoMode;
   const isAdmin = role === "admin";
+  const isDemoUser = role === "demo";
   const [step, setStep] = useState(1);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -131,6 +132,10 @@ export function NewAgentWizard({
 
   async function submit() {
     setError("");
+    if (isDemoUser) {
+      setError("Estás en modo demo: podés recorrer el wizard, pero no desplegar agentes ni enviar solicitudes.");
+      return;
+    }
     if (stepError) {
       setError(stepError);
       return;
@@ -227,6 +232,11 @@ export function NewAgentWizard({
 
   return (
     <div className="space-y-5">
+      {isDemoUser && (
+        <div className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-200">
+          Modo demo: podés recorrer el wizard para ver cómo funciona, pero el despliegue está deshabilitado.
+        </div>
+      )}
       {/* Stepper */}
       <ol className="flex items-center gap-2 text-xs sm:gap-3 sm:text-sm">
         {[
@@ -720,8 +730,8 @@ export function NewAgentWizard({
               {submitting ? "Enviando…" : "Enviar solicitud"}
             </button>
           ) : (
-            <button type="button" className="btn btn-primary" onClick={submit} disabled={submitting}>
-              {submitting ? "Desplegando…" : `Desplegar ${h.name}`}
+            <button type="button" className="btn btn-primary" onClick={submit} disabled={submitting || isDemoUser} title={isDemoUser ? "Modo demo: solo lectura" : undefined}>
+              {submitting ? "Desplegando…" : isDemoUser ? "Desplegar (demo)" : `Desplegar ${h.name}`}
             </button>
           )}
         </div>

@@ -29,13 +29,14 @@ const PACKS = [
   { credits: 5000, label: "$50 de créditos", price: 6250 },
 ];
 
-export function BillingPanel({ initialCredits, invoices, ledger }: { initialCredits: number; invoices: InvoiceData[]; ledger: LedgerData[] }) {
+export function BillingPanel({ initialCredits, invoices, ledger, readOnly = false }: { initialCredits: number; invoices: InvoiceData[]; ledger: LedgerData[]; readOnly?: boolean }) {
   const router = useRouter();
   const [credits, setCredits] = useState(initialCredits);
   const [busy, setBusy] = useState<number | null>(null);
   const [message, setMessage] = useState("");
 
   async function topup(pack: number) {
+    if (readOnly) return;
     setMessage("");
     setBusy(pack);
     try {
@@ -75,13 +76,14 @@ export function BillingPanel({ initialCredits, invoices, ledger }: { initialCred
 
         <section className="card p-5">
           <h2 className="text-base font-semibold text-white">Recargar créditos</h2>
-          <p className="mt-1 text-sm text-zinc-500">Pago simulado en modo demo · en producción va Stripe / Mercado Pago / Lemon Squeezy.</p>
+          <p className="mt-1 text-sm text-zinc-500">{readOnly ? "En modo demo las recargas están deshabilitadas." : "Pago simulado en modo demo · en producción va Stripe / Mercado Pago / Lemon Squeezy."}</p>
           <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
             {PACKS.map((p) => (
               <button
                 key={p.credits}
                 onClick={() => topup(p.credits)}
-                disabled={busy !== null}
+                disabled={busy !== null || readOnly}
+                title={readOnly ? "Modo demo: solo lectura" : undefined}
                 className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.025] px-4 py-3 text-left transition hover:border-emerald-400/40 hover:bg-emerald-500/[0.07] disabled:opacity-50"
               >
                 <span className="text-sm font-medium text-white">{p.label}</span>

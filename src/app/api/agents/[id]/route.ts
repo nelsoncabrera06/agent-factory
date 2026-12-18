@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { HttpError, requireUser } from "@/lib/auth";
+import { HttpError, requireUser, requireWritableUser } from "@/lib/auth";
 import { syncAgent } from "@/lib/provisioner";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 import { PROVIDERS, REGIONS } from "@/lib/catalog";
@@ -30,7 +30,7 @@ export async function GET(_req: Request, ctx: Ctx) {
 
 export async function PATCH(req: Request, ctx: Ctx) {
   return withErrors(async () => {
-    const user = await requireUser();
+    const user = await requireWritableUser();
     const { id } = await ctx.params;
     const agent = await ownedAgent(user.id, id);
     const body = await readJson(req);
@@ -82,7 +82,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
 
 export async function DELETE(_req: Request, ctx: Ctx) {
   return withErrors(async () => {
-    const user = await requireUser();
+    const user = await requireWritableUser();
     const { id } = await ctx.params;
     const agent = await ownedAgent(user.id, id);
     const regionProvider = REGIONS.find((r) => r.id === agent.region)?.provider ?? "hetzner";

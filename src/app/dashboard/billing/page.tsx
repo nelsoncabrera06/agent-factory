@@ -37,7 +37,7 @@ export default async function BillingPage() {
         <h1 className="text-2xl font-semibold tracking-tight text-white">Facturación</h1>
         <p className="mt-1 text-sm text-zinc-500">Una sola factura: planes de infraestructura + recargas de créditos del gateway.</p>
       </div>
-      <BillingPanel initialCredits={user.creditsCents} invoices={inv} ledger={led} />
+      <BillingPanel initialCredits={user.creditsCents} invoices={inv} ledger={led} readOnly={user.role === "demo"} />
     </div>
   );
 }

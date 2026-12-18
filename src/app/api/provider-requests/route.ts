@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { requireUser, requireWritableUser } from "@/lib/auth";
 import { HARNESSES, type HarnessId } from "@/lib/catalog";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 
@@ -16,7 +16,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   return withErrors(async () => {
-    const user = await requireUser();
+    const user = await requireWritableUser();
     const body = await readJson(req);
     const providerName = str(body.providerName, 80);
     const modelId = str(body.modelId, 120);

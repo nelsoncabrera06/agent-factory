@@ -1,11 +1,11 @@
 import { prisma } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { requireWritableUser } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/crypto";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 
 export async function POST(req: Request) {
   return withErrors(async () => {
-    const user = await requireUser();
+    const user = await requireWritableUser();
     const body = await readJson(req);
     const currentPassword = str(body.currentPassword, 200);
     const newPassword = str(body.newPassword, 200);

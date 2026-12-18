@@ -71,10 +71,12 @@ export function AgentDetail({
   initialAgent,
   initialEvents,
   initialPairingCode = null,
+  readOnly = false,
 }: {
   initialAgent: AgentDetailData;
   initialEvents: AgentEventData[];
   initialPairingCode?: string | null;
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const [agent, setAgent] = useState(initialAgent);
@@ -131,7 +133,7 @@ export function AgentDetail({
 
   // OpenClaw: escanear navegadores esperando aprobación mientras el agente corre.
   useEffect(() => {
-    if (agent.harness !== "openclaw" || agent.status !== "running") {
+    if (readOnly || agent.harness !== "openclaw" || agent.status !== "running") {
       setPendingDevices([]);
       return;
     }
@@ -194,6 +196,7 @@ export function AgentDetail({
   }, [agent.id]);
 
   async function act(action: "start" | "stop" | "restart") {
+    if (readOnly) return;
     setError("");
     setBusy(action);
     try {
@@ -214,6 +217,7 @@ export function AgentDetail({
   }
 
   async function remove() {
+    if (readOnly) return;
     if (!window.confirm(`¿Eliminar "${agent.name}"? Se borra el servidor y el volumen /data. No se puede deshacer.`)) return;
     setError("");
     setBusy("delete");
@@ -233,7 +237,7 @@ export function AgentDetail({
   }
 
   async function saveModel() {
-    if (selectedModel === agent.modelId) return;
+    if (readOnly || selectedModel === agent.modelId) return;
     setError("");
     setSavingModel(true);
     try {
@@ -302,7 +306,7 @@ export function AgentDetail({
                 Abrir webchat ↗
               </a>
             )}
-            {agent.status === "running" && (
+            {agent.status === "running" && !readOnly && (
               <>
                 <button className="btn btn-ghost" onClick={() => act("restart")} disabled={!!busy}>
                   <RefreshIcon className="h-4 w-4" />
@@ -314,7 +318,7 @@ export function AgentDetail({
                 </button>
               </>
             )}
-            {agent.status === "stopped" && (
+            {agent.status === "stopped" && !readOnly && (
               <>
                 <button className="btn btn-primary" onClick={() => act("start")} disabled={!!busy}>
                   <PlayIcon className="h-4 w-4" />
@@ -326,7 +330,7 @@ export function AgentDetail({
                 </button>
               </>
             )}
-            {!pending && (
+            {!pending && !readOnly && (
               <button className="btn btn-danger" onClick={remove} disabled={!!busy}>
                 {busy === "delete" ? "Eliminando…" : "Eliminar"}
               </button>
@@ -335,7 +339,7 @@ export function AgentDetail({
         </div>
       </div>
 
-      {pendingDevices.length > 0 && (
+      {!readOnly && pendingDevices.length > 0 && (
         <div className="card border-amber-500/30 bg-amber-500/[0.06] p-4">
           <p className="text-sm font-medium text-amber-200">Navegador esperando aprobación para el Control UI</p>
           <p className="mt-1 text-xs text-zinc-400">
@@ -477,7 +481,7 @@ export function AgentDetail({
             <div className="mt-5 border-t border-white/5 pt-4">
               <label className="mb-1.5 block text-xs font-medium text-zinc-400">Cambiar modelo (en caliente, sin reinstalar)</label>
               <div className="flex flex-wrap gap-2">
-                <select className="input max-w-xs flex-1" value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)}>
+                <select className="input max-w-xs flex-1" value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)} disabled={readOnly}>
                   {!provider.models.some((m) => m.id === agent.modelId) && (
                     <option value={agent.modelId}>{agent.modelId} (actual)</option>
                   )}
@@ -485,9 +489,11 @@ export function AgentDetail({
                     <option key={m.id} value={m.id}>{m.label} — {m.id}</option>
                   ))}
                 </select>
-                <button className="btn btn-ghost" onClick={saveModel} disabled={savingModel || selectedModel === agent.modelId}>
-                  {savingModel ? "Guardando…" : "Aplicar"}
-                </button>
+                {!readOnly && (
+                  <button className="btn btn-ghost" onClick={saveModel} disabled={savingModel || selectedModel === agent.modelId}>
+                    {savingModel ? "Guardando…" : "Aplicar"}
+                  </button>
+                )}
               </div>
             </div>
           )}

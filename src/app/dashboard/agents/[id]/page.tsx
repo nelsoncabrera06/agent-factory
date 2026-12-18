@@ -55,5 +55,5 @@ export default async function AgentDetailPage({
     createdAt: e.createdAt.toISOString(),
   }));
 
-  return <AgentDetail initialAgent={agent} initialEvents={evts} initialPairingCode={pairing ?? null} />;
+  return <AgentDetail initialAgent={agent} initialEvents={evts} initialPairingCode={pairing ?? null} readOnly={user.role === "demo"} />;
 }

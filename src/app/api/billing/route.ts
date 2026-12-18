@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { requireUser } from "@/lib/auth";
+import { requireUser, requireWritableUser } from "@/lib/auth";
 import { fail, ok, readJson, withErrors } from "@/lib/api";
 
 const PACKS: Record<number, number> = {
@@ -22,7 +22,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   return withErrors(async () => {
-    const user = await requireUser();
+    const user = await requireWritableUser();
     const body = await readJson(req);
     const credits = Number(body.credits);
     if (!PACKS[credits]) return fail("Pack de créditos inválido");

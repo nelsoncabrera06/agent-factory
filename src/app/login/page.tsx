@@ -1,15 +1,10 @@
-import { redirect } from "next/navigation";
 import Link from "next/link";
-import { getCurrentUser } from "@/lib/auth";
 import { AuthForm } from "@/components/auth-form";
 import { Logo } from "@/components/logo";
 
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage() {
-  const user = await getCurrentUser();
-  if (user) redirect("/dashboard");
-
   return (
     <div className="bg-grid flex min-h-screen flex-col items-center justify-center px-5 py-12">
       <div className="mb-8"><Logo /></div>

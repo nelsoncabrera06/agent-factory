@@ -106,6 +106,7 @@ export function DashboardNav({ user }: { user: { name: string; email: string; co
               <p className="truncate text-xs font-medium text-zinc-200">{user.name}</p>
               <p className="truncate text-[11px] text-zinc-500">{user.email}</p>
               {user.role === "admin" && <p className="text-[10px] font-semibold uppercase tracking-wider text-violet-400">Admin</p>}
+              {user.role === "demo" && <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">Modo demo</p>}
             </div>
           </div>
           <button onClick={logout} disabled={loggingOut} className="mt-3 w-full rounded-lg px-3 py-1.5 text-left text-xs text-zinc-500 transition hover:bg-white/5 hover:text-zinc-300">
