@@ -37,6 +37,10 @@ jobs:
             file: infra/docker/openclaw/Dockerfile
             context: infra/docker/openclaw
             tag: "2026.12.14"
+          - name: agent-hermes
+            file: infra/docker/hermes/Dockerfile
+            context: infra/docker/hermes
+            tag: "1.0.6"
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3

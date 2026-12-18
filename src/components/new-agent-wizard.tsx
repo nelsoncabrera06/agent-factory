@@ -76,8 +76,11 @@ export function NewAgentWizard({
     return demoMode; // Hetzner/Oracle: próximamente (salvo demo simulado)
   };
   const regionSupported = (provider: string, harnessId: HarnessId) => {
-    if (provider === "local" || provider === "homelab") {
+    if (provider === "local") {
       return harnessId === "picoclaw" || harnessId === "zeroclaw" || harnessId === "openclaw";
+    }
+    if (provider === "homelab") {
+      return harnessId === "picoclaw" || harnessId === "zeroclaw" || harnessId === "openclaw" || harnessId === "hermes";
     }
     if (provider === "gcp") return harnessId === "picoclaw" || harnessId === "zeroclaw" || harnessId === "openclaw";
     return demoMode;
@@ -266,7 +269,7 @@ export function NewAgentWizard({
             )}
             {regionDef.provider === "homelab" && (
               <p className="mt-3 rounded-lg border border-violet-500/25 bg-violet-500/[0.08] px-3 py-2 text-xs text-violet-200/90">
-                Homelab activo: deploy real por SSH a tu laptop/PC Linux (no esta Mac). Volumen persistente en <span className="font-mono">./data</span> y web UI por túnel (ngrok/Cloudflare). PicoClaw, ZeroClaw y OpenClaw.
+                Homelab activo: deploy real por SSH a tu laptop/PC Linux (no esta Mac). Volumen persistente en <span className="font-mono">./data</span> y web UI por túnel (ngrok/Cloudflare). PicoClaw, ZeroClaw, OpenClaw y Hermes (Hermes solo Telegram/CLI por ahora).
               </p>
             )}
             {regionDef.provider === "gcp" && (

@@ -26,12 +26,13 @@ export function isHomelabMode(): boolean {
 }
 
 export function homelabSupportedHarness(harness: string): boolean {
-  return harness === "picoclaw" || harness === "zeroclaw" || harness === "openclaw";
+  return harness === "picoclaw" || harness === "zeroclaw" || harness === "openclaw" || harness === "hermes";
 }
 
 export function homelabImageTag(harness: string): string {
   if (harness === "zeroclaw") return "0.9.1";
   if (harness === "openclaw") return "2026.12.14";
+  if (harness === "hermes") return "1.0.6";
   return "0.3.1";
 }
 

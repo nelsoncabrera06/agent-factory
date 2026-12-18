@@ -72,7 +72,7 @@ export async function POST(req: Request) {
     } else if (deployProvider === "gcp" && !gcpSupportedHarness(harness.id)) {
       return fail("En GCP (e2-micro, 1 GB RAM) están soportados PicoClaw, ZeroClaw y OpenClaw.");
     } else if (deployProvider === "homelab" && !homelabSupportedHarness(harness.id)) {
-      return fail("En Homelab por ahora están soportados PicoClaw, ZeroClaw y OpenClaw (Hermes requiere más RAM/CPU).");
+      return fail("En Homelab están soportados PicoClaw, ZeroClaw, OpenClaw y Hermes.");
     }
 
     const isKnownModel = provider.models.some((m) => m.id === modelId);

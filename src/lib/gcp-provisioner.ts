@@ -255,7 +255,7 @@ export async function launchGcpDeploy(agentId: string): Promise<void> {
     await addEvent(agentId, "info", `VM creada en GCP (IP pública ${ip}). Esperando SSH y arranque del contenedor (instala Docker y baja la imagen en el primer boot)…`);
 
     const container = containerName(agent);
-    const healthy = await waitContainerHealthy(ip, container, 10 * 60_000, async () => {
+    const healthy = await waitContainerHealthy(ip, container, 35 * 60_000, async () => {
       await addEvent(agentId, "info", "SSH accesible. Instalando Docker y levantando contenedor en la VM…");
     });
 

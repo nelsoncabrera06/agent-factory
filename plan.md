@@ -200,3 +200,16 @@ Decisiones (brainstorming con ChatGPT):
 - `NGROK_DOMAIN` es un único dominio estático de la cuenta free: en homelab todos los agentes compartirían URL → solo sirve para pruebas con un agente a la vez. En producción: un subdominio por agente (ej. `elvis.agentfactory.dev`) con Cloudflare named tunnel por agente o reverse proxy propio (Caddy/Traefik) en el nodo + registros DNS, o Tailscale/otro.
 - En GCP se usa `cloudflare/cloudflared` quick tunnel (`trycloudflare.com`, `--protocol http2`): URL random y DNS a veces tarda; también migrar a named tunnel/subdominio por agente en producción.
 - La URL estable para el cliente es siempre `/dashboard/agents/<id>/webchat` (redirige a `Agent.webUrl`).
+
+### GCP e2-micro con OpenClaw (dic-2026)
+
+- OpenClaw habilitado en GCP (`gcpSupportedHarness`), puerto 18789 en loopback + túnel cloudflared, gateway token como pairing code. Startup script agrega swap 2 GB, `chown 1000 /opt/agent/data`, healthcheck OpenClaw tolerante.
+- Tiempos reales en e2-micro (muy lento): apt + Docker ~6 min, pull+extracción imagen OpenClaw (~700 MB) ~9-13 min, boot del gateway ~5-10 min → total ~20-30 min. El timeout de espera era 10 min → subido a 35 min. Para pruebas más rápidas en GCP: imagen slim o machine_type e2-small; para venta real: Hetzner.
+
+
+## Sesión 8 — Hermes Agent en homelab (dic-2026)
+
+- Imagen `infra/docker/hermes/` sobre `nousresearch/hermes-agent:v1.0.6` + entrypoint a `/opt/data/config.yaml`; probada CLI (`chat -q` → `ok` vía OpenCode Go) y deploy real en homelab: contenedor `af-hermes-<id>` healthy, Telegram responde (probado por Nelson). Usa ~5 GB RAM del host (laptop 7.6 GB), arranque lento (~40-60s plugin scan + gateway).
+- Compose: volumen `./data:/opt/data`, `HERMES_UID/GID=1000`, sin read_only/cap_drop, healthcheck `pgrep -f 'from hermes_cli.main import main'`, tag `1.0.6`. Habilitado solo en Homelab en wizard/backend. `TELEGRAM_HOME_CHANNEL` opcional para evitar aviso `/sethome`.
+- GCP OpenClaw: prueba fallida (e2-micro 1 GB no aguanta; load 15, thrashing; timeout de deploy subido a 35 min y swap 2 GB igual no alcanza). Conclusión: OpenClaw en nube requiere e2-small/Hetzner; en GCP quedó habilitado por código pero no recomendado.
+- Agregado `agent-hermes:1.0.6` a `build-images.yml`; falta push + correr workflow para publicar en GHCR.

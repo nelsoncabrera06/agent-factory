@@ -38,3 +38,10 @@ El `docker-compose.yml`, `.env` y `cloud-init` reales de cada agente se generan 
 - Healthcheck del compose con `fetch` de Node (`/health`); volumen persistente `./data:/data`.
 - El "pairing code" que muestra el panel para OpenClaw es el gateway token (credencial del Control UI).
 - Build/push: workflow `build-images.yml` (matriz incluye `agent-openclaw:2026.12.14`).
+
+## Hermes Agent (implementado en homelab)
+
+- Dockerfile en `infra/docker/hermes/` sobre la imagen oficial `nousresearch/hermes-agent:v1.0.6` (Python 3.14, Node, Chromium/Playwright y s6 ya incluidos).
+- `entrypoint.sh` traduce env de Agent Factory a `/opt/data/config.yaml` (model provider OpenCode Go/Zen, OpenRouter, DeepSeek, Gemini, Anthropic, OpenAI) y delega en `/opt/hermes/docker/entrypoint-dispatch.sh gateway run`.
+- Compose especial: volumen `./data:/opt/data`, `HERMES_UID/GID=1000`, sin `read_only`/`cap_drop` (s6 necesita root para chown/supervisión), DNS explícito, healthcheck al proceso `hermes_cli.main`, 4 GB RAM.
+- Sin webchat/Control UI: canal Telegram/CLI (el dashboard oficial :9119 queda para más adelante). Habilitado solo en Homelab (no entra en local-docker ni GCP e2-micro).

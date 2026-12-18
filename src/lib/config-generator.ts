@@ -120,11 +120,15 @@ export function generateAgentConfig(agent: Agent): AgentConfigBundle {
 
   const memLimit = harness.memoryMb;
   const port = healthPortFor(agent.harness);
+  const isHermes = agent.harness === "hermes";
   // OpenClaw (imagen node) no trae wget: healthcheck con fetch nativo de Node 24.
+  // Hermes (s6 + gateway Python) no expone /health HTTP: chequeamos el proceso del gateway.
   const healthcheck =
     agent.harness === "openclaw"
       ? `test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:${port}/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]`
-      : `test: ["CMD", "sh", "-c", "wget -qO- http://127.0.0.1:${port}/health || exit 1"]`;
+      : isHermes
+        ? `test: ["CMD", "sh", "-c", "pgrep -f 'from hermes_cli.main import main' >/dev/null || exit 1"]`
+        : `test: ["CMD", "sh", "-c", "wget -qO- http://127.0.0.1:${port}/health || exit 1"]`;
   // Volumen persistente con bind mount relativo al directorio del agente (./data).
   // Así los datos sobreviven a recrear el contenedor y se migran con un simple rsync/copia.
   const dockerCompose = `# Generado por Agent Factory para ${agent.name} (${harness.name})
@@ -135,30 +139,33 @@ services:
     image: ${harness.image}:${agent.imageTag}
     container_name: af-${agent.harness}-${agent.id.slice(0, 8)}
     restart: unless-stopped
-    read_only: true
+${isHermes ? "" : `    read_only: true
     tmpfs:
       - /tmp:size=128m
-    env_file:
+`}    env_file:
       - .env
-    # DNS explícito: evita que el resolver embebido de Docker quede apuntando a un
+${isHermes ? `    environment:
+      - HERMES_UID=1000
+      - HERMES_GID=1000
+` : ""}    # DNS explícito: evita que el resolver embebido de Docker quede apuntando a un
     # upstream inválido tras un corte de luz/red (EAI_AGAIN / ESERVFAIL en los agentes).
     dns:
       - 1.1.1.1
       - 8.8.8.8
     volumes:
-      - ./data:/data
+      - ${isHermes ? "./data:/opt/data" : "./data:/data"}
     mem_limit: ${memLimit}m
     cpus: ${harness.vcpu}
     security_opt:
       - no-new-privileges:true
-    cap_drop:
+${isHermes ? "" : `    cap_drop:
       - ALL
-    healthcheck:
+`}    healthcheck:
       ${healthcheck}
-      interval: ${agent.harness === "openclaw" ? "20s" : "15s"}
+      interval: ${agent.harness === "openclaw" ? "20s" : isHermes ? "30s" : "15s"}
       timeout: ${agent.harness === "openclaw" ? "10s" : "5s"}
-      retries: ${agent.harness === "openclaw" ? "12" : "3"}
-      start_period: ${agent.harness === "openclaw" ? "90s" : "20s"}
+      retries: ${agent.harness === "openclaw" ? "12" : isHermes ? "5" : "3"}
+      start_period: ${agent.harness === "openclaw" ? "90s" : isHermes ? "60s" : "20s"}
     logging:
       driver: json-file
       options:
