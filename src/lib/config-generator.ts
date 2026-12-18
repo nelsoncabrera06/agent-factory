@@ -155,10 +155,10 @@ services:
       - ALL
     healthcheck:
       ${healthcheck}
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
+      interval: ${agent.harness === "openclaw" ? "20s" : "15s"}
+      timeout: ${agent.harness === "openclaw" ? "10s" : "5s"}
+      retries: ${agent.harness === "openclaw" ? "12" : "3"}
+      start_period: ${agent.harness === "openclaw" ? "90s" : "20s"}
     logging:
       driver: json-file
       options:

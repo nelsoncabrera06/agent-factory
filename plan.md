@@ -194,3 +194,9 @@ Decisiones (brainstorming con ChatGPT):
 - `/dashboard/account`: perfil (email, nombre, empresa, rol, créditos, plan/suscripción, facturas), editar datos, cambiar contraseña, borrar cuenta (primeor destruye agentes reales por región; requiere contraseña).
 - `/dashboard/admin` (solo admin): lista usuarios con rol, agentes, créditos y alta; toggle admin/user (no podés quitarte admin a vos mismo). APIs `/api/admin/users` y `/api/account`.
 - Pendiente: DB de producción (Turso/Neon), worker de deploy fuera de Vercel, billing real, límites/cuotas y admin sobre agentes de otros usuarios.
+
+### Limitaciones conocidas de túneles (anotado dic-2026)
+
+- `NGROK_DOMAIN` es un único dominio estático de la cuenta free: en homelab todos los agentes compartirían URL → solo sirve para pruebas con un agente a la vez. En producción: un subdominio por agente (ej. `elvis.agentfactory.dev`) con Cloudflare named tunnel por agente o reverse proxy propio (Caddy/Traefik) en el nodo + registros DNS, o Tailscale/otro.
+- En GCP se usa `cloudflare/cloudflared` quick tunnel (`trycloudflare.com`, `--protocol http2`): URL random y DNS a veces tarda; también migrar a named tunnel/subdominio por agente en producción.
+- La URL estable para el cliente es siempre `/dashboard/agents/<id>/webchat` (redirige a `Agent.webUrl`).

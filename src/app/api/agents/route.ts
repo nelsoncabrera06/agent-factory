@@ -70,7 +70,7 @@ export async function POST(req: Request) {
     } else if (deployProvider === "local" && !localImageFor(harness.id)) {
       return fail(`En Docker local no hay imagen para ${harness.name}. Elegí PicoClaw, ZeroClaw u OpenClaw.`);
     } else if (deployProvider === "gcp" && !gcpSupportedHarness(harness.id)) {
-      return fail("En GCP (e2-micro, 1 GB RAM) por ahora solo están soportados PicoClaw y ZeroClaw.");
+      return fail("En GCP (e2-micro, 1 GB RAM) están soportados PicoClaw, ZeroClaw y OpenClaw.");
     } else if (deployProvider === "homelab" && !homelabSupportedHarness(harness.id)) {
       return fail("En Homelab por ahora están soportados PicoClaw, ZeroClaw y OpenClaw (Hermes requiere más RAM/CPU).");
     }

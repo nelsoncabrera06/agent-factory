@@ -79,7 +79,7 @@ export function NewAgentWizard({
     if (provider === "local" || provider === "homelab") {
       return harnessId === "picoclaw" || harnessId === "zeroclaw" || harnessId === "openclaw";
     }
-    if (provider === "gcp") return harnessId === "picoclaw" || harnessId === "zeroclaw";
+    if (provider === "gcp") return harnessId === "picoclaw" || harnessId === "zeroclaw" || harnessId === "openclaw";
     return demoMode;
   };
   const regionDef = (REGIONS.find((r) => r.id === region) ?? regionOptions[0])!;
@@ -271,7 +271,7 @@ export function NewAgentWizard({
             )}
             {regionDef.provider === "gcp" && (
               <p className="mt-3 rounded-lg border border-violet-500/25 bg-violet-500/[0.08] px-3 py-2 text-xs text-violet-200/90">
-                GCP activo: deploy real en una VM <span className="font-mono">e2-micro</span> (Always Free) con Terraform + Docker. Por ahora PicoClaw y ZeroClaw; tarda unos minutos (instala Docker en la VM).
+                GCP activo: deploy real en una VM <span className="font-mono">e2-micro</span> (Always Free) con Terraform + Docker. PicoClaw, ZeroClaw y OpenClaw (OpenClaw entra muy justo en 1 GB; tarda unos minutos).
               </p>
             )}
             {(regionDef.provider === "hetzner" || regionDef.provider === "oracle") && (

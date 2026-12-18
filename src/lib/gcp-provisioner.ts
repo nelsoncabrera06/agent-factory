@@ -7,8 +7,8 @@ import path from "node:path";
 import { promisify } from "node:util";
 import type { Agent } from "@prisma/client";
 import { prisma } from "./db";
-import { generateAgentConfig } from "./config-generator";
-import { DEPLOY_STEPS, GCP_DEFAULT_REGION_ID, GCP_REGION_MAP, HARNESSES, type HarnessId } from "./catalog";
+import { generateAgentConfig, gatewayTokenFor } from "./config-generator";
+import { DEPLOY_STEPS, GCP_DEFAULT_REGION_ID, GCP_REGION_MAP, HARNESSES, healthPortFor, type HarnessId } from "./catalog";
 import { containerName } from "./local-docker";
 
 const execFileAsync = promisify(execFile);
@@ -18,7 +18,7 @@ export function isGcpMode(): boolean {
 }
 
 export function gcpSupportedHarness(harness: string): boolean {
-  return harness === "picoclaw" || harness === "zeroclaw";
+  return harness === "picoclaw" || harness === "zeroclaw" || harness === "openclaw";
 }
 
 function terraformBin(): string {
@@ -42,7 +42,13 @@ function workDir(agentId: string): string {
 }
 
 function healthPort(harness: string): number {
-  return harness === "zeroclaw" ? 42617 : 18790;
+  return healthPortFor(harness);
+}
+
+function webPortFor(harness: string): number | null {
+  if (harness === "zeroclaw") return 42617;
+  if (harness === "openclaw") return 18789;
+  return null;
 }
 
 function sshPrivateKeyPath(): string {
@@ -150,13 +156,13 @@ async function prepareWorkdir(agent: Agent): Promise<{ dir: string; image: strin
   const image = `${harness.image}:${agent.imageTag || "latest"}`;
   const bundle = generateAgentConfig({ ...agent, opencodeEnabled: false });
   let compose = bundle.dockerCompose;
-  if (agent.harness === "zeroclaw") {
-    compose = compose.replace(/http:\/\/127\.0\.0\.1:18790\/health/g, "http://127.0.0.1:42617/health");
-    // Publica el dashboard solo en loopback de la VM para poder tunelizarlo (SSH/cloudflared)
-    // sin abrir el puerto a internet.
+  if (agent.harness === "zeroclaw" || agent.harness === "openclaw") {
+    // Publica el dashboard/gateway solo en loopback de la VM para poder tunelizarlo
+    // (SSH/cloudflared) sin abrir el puerto a internet.
+    const port = webPortFor(agent.harness);
     compose = compose.replace(
       /^( {4}container_name: .*)$/m,
-      `$1\n    ports:\n      - "127.0.0.1:42617:42617"`
+      `$1\n    ports:\n      - "127.0.0.1:${port}:${port}"`
     );
   }
 
@@ -263,20 +269,25 @@ export async function launchGcpDeploy(agentId: string): Promise<void> {
       return;
     }
 
-    // ZeroClaw: dashboard web -> pairing code + túnel Cloudflare automático (URL trycloudflare)
+    // ZeroClaw/OpenClaw: web UI -> credencial + túnel Cloudflare automático
     // para que el usuario no tenga que correr ningún comando en su terminal.
     let pairingCode: string | null = null;
     let webUrl: string | null = null;
-    if (agent.harness === "zeroclaw") {
-      const pairRes = await sshRun(ip, `sudo docker exec ${container} zeroclaw gateway get-paircode 2>&1 || true`);
-      const m = (pairRes.stdout + "\n" + pairRes.stderr).match(/X-Pairing-Code:\s*([A-Za-z0-9_-]+)/);
-      pairingCode = m?.[1] ?? null;
+    const webPort = webPortFor(agent.harness);
+    if (webPort) {
+      if (agent.harness === "zeroclaw") {
+        const pairRes = await sshRun(ip, `sudo docker exec ${container} zeroclaw gateway get-paircode 2>&1 || true`);
+        const m = (pairRes.stdout + "\n" + pairRes.stderr).match(/X-Pairing-Code:\s*([A-Za-z0-9_-]+)/);
+        pairingCode = m?.[1] ?? null;
+      } else {
+        pairingCode = gatewayTokenFor(agent);
+      }
 
       await addEvent(agentId, "info", "Levantando túnel Cloudflare para el dashboard web (URL pública temporal)…");
       const tunnelName = `af-tunnel-${agent.id.slice(0, 8)}`;
       await sshRun(
         ip,
-        `sudo docker rm -f ${tunnelName} >/dev/null 2>&1 || true; sudo docker run -d --name ${tunnelName} --restart unless-stopped --network host cloudflare/cloudflared:latest tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:42617`,
+        `sudo docker rm -f ${tunnelName} >/dev/null 2>&1 || true; sudo docker run -d --name ${tunnelName} --restart unless-stopped --network host cloudflare/cloudflared:latest tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:${webPort}`,
         120_000
       );
       const deadline = Date.now() + 60_000;
