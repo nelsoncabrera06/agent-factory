@@ -75,7 +75,9 @@ export async function POST(req: Request) {
       return fail(
         region.id === "homelab-moto"
           ? "En el Moto G3 (1 GB RAM, postmarketOS nativo) solo está soportado ZeroClaw."
-          : "En Homelab están soportados PicoClaw, ZeroClaw, OpenClaw y Hermes."
+          : region.id === "homelab-termux"
+            ? "En el POCO X3 (Termux sin root) por ahora solo está soportado Hermes."
+            : "En Homelab están soportados PicoClaw, ZeroClaw, OpenClaw y Hermes."
       );
     }
 
@@ -236,7 +238,9 @@ export async function POST(req: Request) {
           message:
             region.id === "homelab-moto"
               ? `Modo Moto G3: deploy nativo por SSH sin Docker (${region.label}, ZeroClaw ${agent.imageTag}).`
-              : `Modo homelab: deploy real por SSH (${region.label}, imagen ${harness.image}:${agent.imageTag}).`,
+              : region.id === "homelab-termux"
+                ? `Modo Termux: deploy nativo por SSH sin root ni Docker (${region.label}, Hermes vía APT oficial aarch64).`
+                : `Modo homelab: deploy real por SSH (${region.label}, imagen ${harness.image}:${agent.imageTag}).`,
         },
       });
       void launchHomelabDeploy(agent.id);

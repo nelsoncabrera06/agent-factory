@@ -9,6 +9,7 @@ import {
   FEATURED_PROVIDERS,
   HARNESS_LIST,
   HOMELAB_MOTO_REGION_ID,
+  HOMELAB_TERMUX_REGION_ID,
   LOCAL_REGION_ID,
   MORE_PROVIDERS,
   PLANS,
@@ -80,6 +81,7 @@ export function NewAgentWizard({
   const regionSupported = (regionId: string, harnessId: HarnessId) => {
     const provider = REGIONS.find((r) => r.id === regionId)?.provider ?? "hetzner";
     if (regionId === HOMELAB_MOTO_REGION_ID) return harnessId === "zeroclaw";
+    if (regionId === HOMELAB_TERMUX_REGION_ID) return harnessId === "hermes";
     if (provider === "local") {
       return harnessId === "picoclaw" || harnessId === "zeroclaw" || harnessId === "openclaw";
     }
@@ -284,7 +286,9 @@ export function NewAgentWizard({
               <p className="mt-3 rounded-lg border border-violet-500/25 bg-violet-500/[0.08] px-3 py-2 text-xs text-violet-200/90">
                 {regionDef.id === HOMELAB_MOTO_REGION_ID
                   ? "Moto G3 activo: deploy real por SSH a tu Moto G3 con postmarketOS/Linux nativo (sin Docker). Binario estático de ZeroClaw + datos persistentes en ./data + web UI por túnel Cloudflare. Solo ZeroClaw (1 GB RAM)."
-                  : "Homelab activo: deploy real por SSH a tu laptop/PC Linux (no esta Mac). Volumen persistente en ./data y web UI por túnel (ngrok/Cloudflare). PicoClaw, ZeroClaw, OpenClaw y Hermes (Hermes solo Telegram/CLI por ahora)."}
+                  : regionDef.id === HOMELAB_TERMUX_REGION_ID
+                    ? "POCO X3 (Termux) activo: deploy real por SSH a Android sin root ni Docker. Hermes Agent se instala con el repo APT oficial de Termux, config aislada en ./data (HERMES_HOME) y gateway en background con termux-wake-lock. Solo Hermes (sin navegador headless)."
+                    : "Homelab activo: deploy real por SSH a tu laptop/PC Linux (no esta Mac). Volumen persistente en ./data y web UI por túnel (ngrok/Cloudflare). PicoClaw, ZeroClaw, OpenClaw y Hermes (Hermes solo Telegram/CLI por ahora)."}
               </p>
             )}
             {regionDef.provider === "gcp" && (
@@ -536,7 +540,9 @@ export function NewAgentWizard({
                 : regionDef.provider === "homelab"
                   ? regionDef.id === HOMELAB_MOTO_REGION_ID
                     ? "Canal, nombre y deploy en Moto G3"
-                    : "Canal, nombre y deploy en homelab"
+                    : regionDef.id === HOMELAB_TERMUX_REGION_ID
+                      ? "Canal, nombre y deploy en POCO X3 (Termux)"
+                      : "Canal, nombre y deploy en homelab"
                   : regionDef.provider === "gcp"
                     ? "Canal, nombre y deploy en GCP"
                     : "Canal, nombre y servidor"}
@@ -594,7 +600,13 @@ export function NewAgentWizard({
                     const next = e.target.value;
                     setRegion(next);
                     if (!regionSupported(next, harness)) {
-                      setHarness(next === HOMELAB_MOTO_REGION_ID ? "zeroclaw" : "picoclaw");
+                      setHarness(
+                        next === HOMELAB_MOTO_REGION_ID
+                          ? "zeroclaw"
+                          : next === HOMELAB_TERMUX_REGION_ID
+                            ? "hermes"
+                            : "picoclaw"
+                      );
                     }
                   }}
                 >
@@ -625,7 +637,9 @@ export function NewAgentWizard({
                         : regionDef.provider === "homelab"
                           ? regionDef.id === HOMELAB_MOTO_REGION_ID
                             ? "Moto G3 (postmarketOS, 1 GB RAM): deploy nativo por SSH sin Docker, solo ZeroClaw. Web UI por túnel Cloudflare."
-                            : "Homelab Linux por SSH con Docker Compose y volumen ./data persistente. Web UI por túnel."
+                            : regionDef.id === HOMELAB_TERMUX_REGION_ID
+                              ? "POCO X3 (Android + Termux sin root): deploy nativo por SSH, instala Hermes vía APT oficial, HERMES_HOME en ./data y gateway con termux-wake-lock. Sin Docker ni Playwright."
+                              : "Homelab Linux por SSH con Docker Compose y volumen ./data persistente. Web UI por túnel."
                           : "Hetzner: producción estable, ~€4/mes de costo de infra."}
                 </p>
               </div>

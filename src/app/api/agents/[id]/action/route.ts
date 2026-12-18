@@ -61,11 +61,12 @@ export async function POST(req: Request, ctx: Ctx) {
 
     if (regionProvider === "homelab") {
       const isMoto = agent.region === "homelab-moto";
-      const place = isMoto ? "el Moto G3" : "el homelab";
+      const isTermux = agent.region === "homelab-termux";
+      const place = isMoto ? "el Moto G3" : isTermux ? "el POCO X3 (Termux)" : "el homelab";
       if (action === "stop") {
         if (agent.status !== "running") return fail("El agente no está corriendo");
         const res = await homelabContainerAction(agent, "stop");
-        if (!res.ok) return fail(res.error ?? `No se pudo detener ${isMoto ? "el proceso" : "el contenedor"} en ${place}`, 500);
+        if (!res.ok) return fail(res.error ?? `No se pudo detener ${isMoto || isTermux ? "el proceso" : "el contenedor"} en ${place}`, 500);
         const updated = await prisma.agent.update({ where: { id }, data: { status: "stopped" } });
         await prisma.agentEvent.create({
           data: {
@@ -73,7 +74,9 @@ export async function POST(req: Request, ctx: Ctx) {
             level: "warn",
             message: isMoto
               ? "Proceso ZeroClaw detenido en el Moto G3 (datos en ./data se conservan)."
-              : "Contenedor detenido en el homelab (docker compose stop; el volumen ./data se conserva).",
+              : isTermux
+                ? "Gateway Hermes detenido en el POCO X3 con Termux (datos en ./data se conservan)."
+                : "Contenedor detenido en el homelab (docker compose stop; el volumen ./data se conserva).",
           },
         });
         return ok({ agent: updated });
@@ -81,7 +84,7 @@ export async function POST(req: Request, ctx: Ctx) {
       if (action === "start" || action === "restart") {
         if (agent.status === "queued" || agent.status === "provisioning") return fail("El agente ya se está desplegando");
         const res = await homelabContainerAction(agent, action === "restart" ? "restart" : "start");
-        if (!res.ok) return fail(res.error ?? `No se pudo iniciar ${isMoto ? "el proceso" : "el contenedor"} en ${place}`, 500);
+        if (!res.ok) return fail(res.error ?? `No se pudo iniciar ${isMoto || isTermux ? "el proceso" : "el contenedor"} en ${place}`, 500);
         const steps = DEPLOY_STEPS[agent.harness as HarnessId] ?? DEPLOY_STEPS.picoclaw;
         const updated = await prisma.agent.update({
           where: { id },
@@ -95,7 +98,11 @@ export async function POST(req: Request, ctx: Ctx) {
               ? action === "restart"
                 ? "Proceso ZeroClaw reiniciado en el Moto G3 (config regenerada) · gateway /health OK."
                 : "Proceso ZeroClaw iniciado en el Moto G3 · gateway /health OK."
-              : action === "restart"
+              : isTermux
+                ? action === "restart"
+                  ? "Gateway Hermes reiniciado en el POCO X3 con Termux · proceso vivo."
+                  : "Gateway Hermes iniciado en el POCO X3 con Termux · proceso vivo."
+                : action === "restart"
                 ? "Contenedor recreado en el homelab (docker compose up -d --force-recreate) · healthcheck OK."
                 : "Contenedor iniciado en el homelab (docker compose up -d) · healthcheck OK.",
           },

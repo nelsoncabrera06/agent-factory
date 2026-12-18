@@ -5,9 +5,10 @@ import { promisify } from "node:util";
 import type { Agent } from "@prisma/client";
 import { prisma } from "./db";
 import { generateAgentConfig, gatewayTokenFor } from "./config-generator";
-import { DEPLOY_STEPS, HARNESSES, HOMELAB_MOTO_REGION_ID, healthPortFor, type HarnessId } from "./catalog";
+import { DEPLOY_STEPS, HARNESSES, HOMELAB_MOTO_REGION_ID, HOMELAB_TERMUX_REGION_ID, healthPortFor, type HarnessId } from "./catalog";
 import { containerName } from "./local-docker";
 import { launchMotoDeploy, motoContainerAction, motoDestroyAgent } from "./homelab-moto";
+import { launchTermuxDeploy, termuxContainerAction, termuxDestroyAgent } from "./homelab-termux";
 
 const execFileAsync = promisify(execFile);
 
@@ -28,6 +29,7 @@ export function isHomelabMode(): boolean {
 
 export function homelabSupportedHarness(harness: string, regionId: string = "homelab"): boolean {
   if (regionId === HOMELAB_MOTO_REGION_ID) return harness === "zeroclaw";
+  if (regionId === HOMELAB_TERMUX_REGION_ID) return harness === "hermes";
   return harness === "picoclaw" || harness === "zeroclaw" || harness === "openclaw" || harness === "hermes";
 }
 
@@ -211,6 +213,7 @@ export async function launchHomelabDeploy(agentId: string): Promise<void> {
   const agent = await prisma.agent.findUnique({ where: { id: agentId } });
   if (!agent) return;
   if (agent.region === HOMELAB_MOTO_REGION_ID) return launchMotoDeploy(agentId);
+  if (agent.region === HOMELAB_TERMUX_REGION_ID) return launchTermuxDeploy(agentId);
 
   try {
     await prisma.agent.update({ where: { id: agentId }, data: { status: "provisioning", deployStep: 0 } });
@@ -297,6 +300,7 @@ export async function homelabContainerAction(
   action: "stop" | "start" | "restart"
 ): Promise<{ ok: boolean; error?: string }> {
   if (agent.region === HOMELAB_MOTO_REGION_ID) return motoContainerAction(agent, action);
+  if (agent.region === HOMELAB_TERMUX_REGION_ID) return termuxContainerAction(agent, action);
   const dir = remoteAgentDir(agent);
   const tunnel = tunnelName(agent);
   const base = `cd '${dir}' && docker compose -p ${projectName(agent)}`;
@@ -319,6 +323,7 @@ export async function homelabContainerAction(
 
 export async function homelabDestroyAgent(agent: Agent): Promise<{ ok: boolean; error?: string }> {
   if (agent.region === HOMELAB_MOTO_REGION_ID) return motoDestroyAgent(agent);
+  if (agent.region === HOMELAB_TERMUX_REGION_ID) return termuxDestroyAgent(agent);
   const dir = remoteAgentDir(agent);
   const tunnel = tunnelName(agent);
   const res = await runSsh(
