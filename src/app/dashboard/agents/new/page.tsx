@@ -22,6 +22,7 @@ export default async function NewAgentPage() {
         localMode={process.env.DEPLOY_MODE === "local-docker"}
         cloudMode={process.env.DEPLOY_MODE === "gcp"}
         homelabMode={process.env.DEPLOY_MODE === "homelab"}
+        role={user.role}
       />
     </div>
   );

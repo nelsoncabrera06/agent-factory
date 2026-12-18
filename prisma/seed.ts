@@ -26,6 +26,7 @@ async function main() {
       email,
       name: "Nelson Cabrera",
       company: "Agent Factory Demo",
+      role: "admin",
       passwordHash: hashPassword("demo1234"),
       creditsCents: 1850,
     },

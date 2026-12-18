@@ -10,9 +10,10 @@ const LINKS = [
   { href: "/dashboard/agents/new", label: "Nuevo agente", icon: "M12 5v14M5 12h14" },
   { href: "/dashboard/billing", label: "Facturación", icon: "M3 7h18v12H3zM3 11h18M7 15h4" },
   { href: "/dashboard/support", label: "Soporte", icon: "M21 15a4 4 0 01-4 4H8l-5 3V7a4 4 0 014-4h10a4 4 0 014 4v8z" },
+  { href: "/dashboard/account", label: "Mi cuenta", icon: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0" },
 ];
 
-export function DashboardNav({ user }: { user: { name: string; email: string; company: string | null } }) {
+export function DashboardNav({ user }: { user: { name: string; email: string; company: string | null; role: string } }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -40,7 +41,7 @@ export function DashboardNav({ user }: { user: { name: string; email: string; co
 
   const nav = (
     <nav className="flex flex-1 flex-col gap-1">
-      {LINKS.map((l) => {
+      {[...LINKS, ...(user.role === "admin" ? [{ href: "/dashboard/admin", label: "Admin", icon: "M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4z" }] : [])].map((l) => {
         const active = isActive(l.href);
         const isNew = l.href === "/dashboard/agents/new";
         return (
@@ -104,6 +105,7 @@ export function DashboardNav({ user }: { user: { name: string; email: string; co
             <div className="min-w-0">
               <p className="truncate text-xs font-medium text-zinc-200">{user.name}</p>
               <p className="truncate text-[11px] text-zinc-500">{user.email}</p>
+              {user.role === "admin" && <p className="text-[10px] font-semibold uppercase tracking-wider text-violet-400">Admin</p>}
             </div>
           </div>
           <button onClick={logout} disabled={loggingOut} className="mt-3 w-full rounded-lg px-3 py-1.5 text-left text-xs text-zinc-500 transition hover:bg-white/5 hover:text-zinc-300">

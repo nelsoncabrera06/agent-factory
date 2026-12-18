@@ -7,6 +7,7 @@ import { allocateLocalPort, containerName, deployLocalAgent, getZeroClawPairingC
 import { gcpSupportedHarness, isGcpMode, launchGcpDeploy } from "@/lib/gcp-provisioner";
 import { homelabImageTag, homelabSupportedHarness, isHomelabMode, launchHomelabDeploy } from "@/lib/homelab";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
+import { canUseProvider } from "@/lib/roles";
 
 export async function GET() {
   return withErrors(async () => {
@@ -57,6 +58,10 @@ export async function POST(req: Request) {
     const region = REGIONS.find((r) => r.id === regionId);
     if (!region) return fail("Región inválida");
     const deployProvider = region.provider;
+    // Gating por rol: las regiones de desarrollo usan credenciales del admin.
+    if (!canUseProvider(user.role, deployProvider)) {
+      return fail("Las regiones Docker local, Homelab y GCP son solo para administradores. Próximamente vas a poder desplegar en producción.", 403);
+    }
     // Validación por proveedor de la región elegida (no por DEPLOY_MODE).
     if (deployProvider === "hetzner" || deployProvider === "oracle") {
       if (process.env.DEPLOY_MODE !== "demo") {

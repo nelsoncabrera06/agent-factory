@@ -26,14 +26,17 @@ export function NewAgentWizard({
   localMode = false,
   cloudMode = false,
   homelabMode = false,
+  role = "user",
 }: {
   localMode?: boolean;
   cloudMode?: boolean;
   homelabMode?: boolean;
+  role?: string;
 }) {
   const router = useRouter();
   const demoMode = !localMode && !cloudMode && !homelabMode;
   const remoteMode = !demoMode;
+  const isAdmin = role === "admin";
   const [step, setStep] = useState(1);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -68,8 +71,10 @@ export function NewAgentWizard({
   // Todas las regiones visibles: las ya probadas (local, homelab, GCP) se pueden elegir
   // siempre; Hetzner/Oracle quedan grises (próximamente) salvo en modo demo simulado.
   const regionOptions = REGIONS;
-  const regionEnabled = (r: (typeof REGIONS)[number]) =>
-    r.provider === "local" || r.provider === "homelab" || r.provider === "gcp" || demoMode;
+  const regionEnabled = (r: (typeof REGIONS)[number]) => {
+    if (r.provider === "local" || r.provider === "homelab" || r.provider === "gcp") return isAdmin;
+    return demoMode; // Hetzner/Oracle: próximamente (salvo demo simulado)
+  };
   const regionSupported = (provider: string, harnessId: HarnessId) => {
     if (provider === "local" || provider === "homelab") {
       return harnessId === "picoclaw" || harnessId === "zeroclaw" || harnessId === "openclaw";
@@ -81,6 +86,9 @@ export function NewAgentWizard({
   const opencodeAvailable = harness === "openclaw" || harness === "hermes";
 
   const stepError = useMemo(() => {
+    if (step === 1 && !regionEnabled(regionDef)) {
+      return "Tu cuenta todavía no tiene regiones de producción habilitadas (Hetzner/Oracle próximamente). Las regiones de desarrollo son solo para administradores.";
+    }
     if (step === 2) {
       if (isOther) return otherProvider.trim().length < 2 ? "Escribí el nombre del proveedor" : "";
       if (!effectiveModel) return "Elegí o escribí un modelo";
@@ -268,7 +276,14 @@ export function NewAgentWizard({
             )}
             {(regionDef.provider === "hetzner" || regionDef.provider === "oracle") && (
               <p className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-zinc-400">
-                Hetzner/Oracle: próximamente (producción). Hoy usá Docker local, Homelab o GCP.
+                {isAdmin
+                  ? "Hetzner/Oracle: próximamente (producción). Hoy usá Docker local, Homelab o GCP."
+                  : "Hetzner/Oracle: próximamente (producción). Cuando estén listos vas a poder desplegar acá."}
+              </p>
+            )}
+            {!isAdmin && (
+              <p className="mt-3 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-200/90">
+                Tu cuenta es de usuario: Docker local, Homelab y GCP son regiones de desarrollo solo para administradores.
               </p>
             )}
             <div className="mt-5 grid gap-3 md:grid-cols-2">
@@ -567,7 +582,11 @@ export function NewAgentWizard({
                     return (
                       <option key={r.id} value={r.id} disabled={!enabled}>
                         {r.label} — {r.note}
-                        {enabled ? "" : " · próximamente"}
+                        {enabled
+                          ? ""
+                          : r.provider === "local" || r.provider === "homelab" || r.provider === "gcp"
+                            ? " · solo admin"
+                            : " · próximamente"}
                       </option>
                     );
                   })}

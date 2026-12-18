@@ -186,3 +186,11 @@ Decisiones (brainstorming con ChatGPT):
 - Probado end-to-end en `Nelson-laptop-Dell`: deploy OpenClaw por API → compose remoto, contenedor healthy (gateway :18789 bootea ~20-25s, ~1 GB RSS), Telegram polling `@neo121289_bot` conectado, webUrl trycloudflare + `/webchat` 307 a la URL, DELETE destruye contenedor+túnel+directorio. Fixes: OpenClaw corre como usuario `node` (uid 1000, dueño de `./data`), `allowFrom: ["*"]` con `dmPolicy: open`, cloudflared con `--protocol http2`. El túnel quedó registrado pero el hostname trycloudflare no resolvía DNS al momento de la prueba (demora/problema de Cloudflare, no del deploy); probar de nuevo.
 - `.env` local quedó en `DEPLOY_MODE=homelab`, `HOMELAB_DIR=/home/nelson/agent-factory`. Imagen `agent-openclaw:2026.12.14` construida en la laptop (ghcr push falló con token de `gh` por scope `write:packages`; usar el workflow de Actions al pushear a main).
 - Próximos: Hermes en homelab (4-8 GB), allowlist Telegram por usuario (OpenClaw hoy `dmPolicy: open`), named tunnel con dominio propio, backup de `./data`, flujo de migración homelab→Hetzner (copiar dir + compose + actualizar webUrl).
+
+## Sesión 7 — Roles, cuenta y multi-usuario (dic-2026)
+
+- `User.role` (`admin` | `user`, default `user`); `demo@agentfactory.dev` quedó admin (seed actualizado). `prisma db push` aplicado en `prisma/dev.db`.
+- Gating por rol: `src/lib/roles.ts` + backend `POST /api/agents` rechaza 403 regiones de desarrollo (`local`, `homelab`, `gcp`) para `user`; el wizard (`role` prop) las muestra grises "solo admin" y Hetzner/Oracle siguen "próximamente".
+- `/dashboard/account`: perfil (email, nombre, empresa, rol, créditos, plan/suscripción, facturas), editar datos, cambiar contraseña, borrar cuenta (primeor destruye agentes reales por región; requiere contraseña).
+- `/dashboard/admin` (solo admin): lista usuarios con rol, agentes, créditos y alta; toggle admin/user (no podés quitarte admin a vos mismo). APIs `/api/admin/users` y `/api/account`.
+- Pendiente: DB de producción (Turso/Neon), worker de deploy fuera de Vercel, billing real, límites/cuotas y admin sobre agentes de otros usuarios.
