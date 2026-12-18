@@ -126,6 +126,7 @@ export interface RegionDef {
 
 export const LOCAL_REGION_ID = "local-docker";
 export const HOMELAB_REGION_ID = "homelab";
+export const HOMELAB_MOTO_REGION_ID = "homelab-moto";
 export const GCP_DEFAULT_REGION_ID = "gcp-us-central1";
 
 /**
@@ -154,7 +155,8 @@ export const GCP_REGION_MAP: Record<string, { region: string; zone: string }> = 
  */
 export const REGIONS: RegionDef[] = [
   { id: LOCAL_REGION_ID, label: "Esta Mac (Docker local · dev)", provider: "local", note: "Desarrollo en este equipo · $0" },
-  { id: HOMELAB_REGION_ID, label: "Homelab (laptop Linux · SSH)", provider: "homelab", note: "Testing real en hardware propio · $0" },
+  { id: HOMELAB_REGION_ID, label: "Homelab (laptop Linux · Docker)", provider: "homelab", note: "Testing real en hardware propio · $0" },
+  { id: HOMELAB_MOTO_REGION_ID, label: "Moto G3 (postmarketOS · nativo)", provider: "homelab", note: "Mi infra · ZeroClaw sin Docker · $0" },
   { id: "gcp-us-central1", label: "GCP Iowa (us-central1)", provider: "gcp", note: "e2-micro Always Free" },
   { id: "gcp-us-west1", label: "GCP Oregon (us-west1)", provider: "gcp", note: "e2-micro Always Free" },
   { id: "gcp-us-east1", label: "GCP South Carolina (us-east1)", provider: "gcp", note: "e2-micro Always Free" },

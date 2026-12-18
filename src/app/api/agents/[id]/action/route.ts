@@ -60,20 +60,28 @@ export async function POST(req: Request, ctx: Ctx) {
     }
 
     if (regionProvider === "homelab") {
+      const isMoto = agent.region === "homelab-moto";
+      const place = isMoto ? "el Moto G3" : "el homelab";
       if (action === "stop") {
         if (agent.status !== "running") return fail("El agente no está corriendo");
         const res = await homelabContainerAction(agent, "stop");
-        if (!res.ok) return fail(res.error ?? "No se pudo detener el contenedor en el homelab", 500);
+        if (!res.ok) return fail(res.error ?? `No se pudo detener ${isMoto ? "el proceso" : "el contenedor"} en ${place}`, 500);
         const updated = await prisma.agent.update({ where: { id }, data: { status: "stopped" } });
         await prisma.agentEvent.create({
-          data: { agentId: id, level: "warn", message: "Contenedor detenido en el homelab (docker compose stop; el volumen ./data se conserva)." },
+          data: {
+            agentId: id,
+            level: "warn",
+            message: isMoto
+              ? "Proceso ZeroClaw detenido en el Moto G3 (datos en ./data se conservan)."
+              : "Contenedor detenido en el homelab (docker compose stop; el volumen ./data se conserva).",
+          },
         });
         return ok({ agent: updated });
       }
       if (action === "start" || action === "restart") {
         if (agent.status === "queued" || agent.status === "provisioning") return fail("El agente ya se está desplegando");
         const res = await homelabContainerAction(agent, action === "restart" ? "restart" : "start");
-        if (!res.ok) return fail(res.error ?? "No se pudo iniciar el contenedor en el homelab", 500);
+        if (!res.ok) return fail(res.error ?? `No se pudo iniciar ${isMoto ? "el proceso" : "el contenedor"} en ${place}`, 500);
         const steps = DEPLOY_STEPS[agent.harness as HarnessId] ?? DEPLOY_STEPS.picoclaw;
         const updated = await prisma.agent.update({
           where: { id },
@@ -83,8 +91,11 @@ export async function POST(req: Request, ctx: Ctx) {
           data: {
             agentId: id,
             level: "success",
-            message:
-              action === "restart"
+            message: isMoto
+              ? action === "restart"
+                ? "Proceso ZeroClaw reiniciado en el Moto G3 (config regenerada) · gateway /health OK."
+                : "Proceso ZeroClaw iniciado en el Moto G3 · gateway /health OK."
+              : action === "restart"
                 ? "Contenedor recreado en el homelab (docker compose up -d --force-recreate) · healthcheck OK."
                 : "Contenedor iniciado en el homelab (docker compose up -d) · healthcheck OK.",
           },

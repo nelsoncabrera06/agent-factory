@@ -8,6 +8,7 @@ import {
   CHANNEL_LIST,
   FEATURED_PROVIDERS,
   HARNESS_LIST,
+  HOMELAB_MOTO_REGION_ID,
   LOCAL_REGION_ID,
   MORE_PROVIDERS,
   PLANS,
@@ -76,7 +77,9 @@ export function NewAgentWizard({
     if (r.provider === "local" || r.provider === "homelab" || r.provider === "gcp") return isAdmin;
     return demoMode; // Hetzner/Oracle: próximamente (salvo demo simulado)
   };
-  const regionSupported = (provider: string, harnessId: HarnessId) => {
+  const regionSupported = (regionId: string, harnessId: HarnessId) => {
+    const provider = REGIONS.find((r) => r.id === regionId)?.provider ?? "hetzner";
+    if (regionId === HOMELAB_MOTO_REGION_ID) return harnessId === "zeroclaw";
     if (provider === "local") {
       return harnessId === "picoclaw" || harnessId === "zeroclaw" || harnessId === "openclaw";
     }
@@ -279,7 +282,9 @@ export function NewAgentWizard({
             )}
             {regionDef.provider === "homelab" && (
               <p className="mt-3 rounded-lg border border-violet-500/25 bg-violet-500/[0.08] px-3 py-2 text-xs text-violet-200/90">
-                Homelab activo: deploy real por SSH a tu laptop/PC Linux (no esta Mac). Volumen persistente en <span className="font-mono">./data</span> y web UI por túnel (ngrok/Cloudflare). PicoClaw, ZeroClaw, OpenClaw y Hermes (Hermes solo Telegram/CLI por ahora).
+                {regionDef.id === HOMELAB_MOTO_REGION_ID
+                  ? "Moto G3 activo: deploy real por SSH a tu Moto G3 con postmarketOS/Linux nativo (sin Docker). Binario estático de ZeroClaw + datos persistentes en ./data + web UI por túnel Cloudflare. Solo ZeroClaw (1 GB RAM)."
+                  : "Homelab activo: deploy real por SSH a tu laptop/PC Linux (no esta Mac). Volumen persistente en ./data y web UI por túnel (ngrok/Cloudflare). PicoClaw, ZeroClaw, OpenClaw y Hermes (Hermes solo Telegram/CLI por ahora)."}
               </p>
             )}
             {regionDef.provider === "gcp" && (
@@ -302,7 +307,7 @@ export function NewAgentWizard({
             <div className="mt-5 grid gap-3 md:grid-cols-2">
               {HARNESS_LIST.map((x) => {
                 const active = harness === x.id;
-                const localUnsupported = !regionSupported(regionDef.provider, x.id);
+                const localUnsupported = !regionSupported(regionDef.id, x.id);
                 return (
                   <button
                     key={x.id}
@@ -529,7 +534,9 @@ export function NewAgentWizard({
               {regionDef.provider === "local"
                 ? "Canal, nombre y deploy local"
                 : regionDef.provider === "homelab"
-                  ? "Canal, nombre y deploy en homelab"
+                  ? regionDef.id === HOMELAB_MOTO_REGION_ID
+                    ? "Canal, nombre y deploy en Moto G3"
+                    : "Canal, nombre y deploy en homelab"
                   : regionDef.provider === "gcp"
                     ? "Canal, nombre y deploy en GCP"
                     : "Canal, nombre y servidor"}
@@ -586,8 +593,9 @@ export function NewAgentWizard({
                   onChange={(e) => {
                     const next = e.target.value;
                     setRegion(next);
-                    const provider = REGIONS.find((r) => r.id === next)?.provider ?? "hetzner";
-                    if (!regionSupported(provider, harness)) setHarness("picoclaw");
+                    if (!regionSupported(next, harness)) {
+                      setHarness(next === HOMELAB_MOTO_REGION_ID ? "zeroclaw" : "picoclaw");
+                    }
                   }}
                 >
                   {regionOptions.map((r) => {
@@ -614,7 +622,11 @@ export function NewAgentWizard({
                       ? "Docker en esta máquina: contenedor real, sin costo ni VPS. El deploy queda en .af-deploy/ local."
                       : regionDef.provider === "gcp"
                         ? "GCP e2-micro Always Free (30 GB disco standard). Ojo: la IPv4 pública puede facturarse ~US$3,6/mes; tené alerta de presupuesto."
-                        : "Hetzner: producción estable, ~€4/mes de costo de infra."}
+                        : regionDef.provider === "homelab"
+                          ? regionDef.id === HOMELAB_MOTO_REGION_ID
+                            ? "Moto G3 (postmarketOS, 1 GB RAM): deploy nativo por SSH sin Docker, solo ZeroClaw. Web UI por túnel Cloudflare."
+                            : "Homelab Linux por SSH con Docker Compose y volumen ./data persistente. Web UI por túnel."
+                          : "Hetzner: producción estable, ~€4/mes de costo de infra."}
                 </p>
               </div>
               <div className="sm:col-span-2">

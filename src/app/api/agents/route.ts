@@ -71,8 +71,12 @@ export async function POST(req: Request) {
       return fail(`En Docker local no hay imagen para ${harness.name}. Elegí PicoClaw, ZeroClaw u OpenClaw.`);
     } else if (deployProvider === "gcp" && !gcpSupportedHarness(harness.id)) {
       return fail("En GCP (e2-micro, 1 GB RAM) están soportados PicoClaw, ZeroClaw y OpenClaw.");
-    } else if (deployProvider === "homelab" && !homelabSupportedHarness(harness.id)) {
-      return fail("En Homelab están soportados PicoClaw, ZeroClaw, OpenClaw y Hermes.");
+    } else if (deployProvider === "homelab" && !homelabSupportedHarness(harness.id, region.id)) {
+      return fail(
+        region.id === "homelab-moto"
+          ? "En el Moto G3 (1 GB RAM, postmarketOS nativo) solo está soportado ZeroClaw."
+          : "En Homelab están soportados PicoClaw, ZeroClaw, OpenClaw y Hermes."
+      );
     }
 
     const isKnownModel = provider.models.some((m) => m.id === modelId);
@@ -229,7 +233,10 @@ export async function POST(req: Request) {
         data: {
           agentId: agent.id,
           level: "info",
-          message: `Modo homelab: deploy real por SSH (${region.label}, imagen ${harness.image}:${agent.imageTag}).`,
+          message:
+            region.id === "homelab-moto"
+              ? `Modo Moto G3: deploy nativo por SSH sin Docker (${region.label}, ZeroClaw ${agent.imageTag}).`
+              : `Modo homelab: deploy real por SSH (${region.label}, imagen ${harness.image}:${agent.imageTag}).`,
         },
       });
       void launchHomelabDeploy(agent.id);

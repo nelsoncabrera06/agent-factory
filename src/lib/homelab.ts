@@ -5,8 +5,9 @@ import { promisify } from "node:util";
 import type { Agent } from "@prisma/client";
 import { prisma } from "./db";
 import { generateAgentConfig, gatewayTokenFor } from "./config-generator";
-import { DEPLOY_STEPS, HARNESSES, healthPortFor, type HarnessId } from "./catalog";
+import { DEPLOY_STEPS, HARNESSES, HOMELAB_MOTO_REGION_ID, healthPortFor, type HarnessId } from "./catalog";
 import { containerName } from "./local-docker";
+import { launchMotoDeploy, motoContainerAction, motoDestroyAgent } from "./homelab-moto";
 
 const execFileAsync = promisify(execFile);
 
@@ -25,7 +26,8 @@ export function isHomelabMode(): boolean {
   return process.env.DEPLOY_MODE === "homelab";
 }
 
-export function homelabSupportedHarness(harness: string): boolean {
+export function homelabSupportedHarness(harness: string, regionId: string = "homelab"): boolean {
+  if (regionId === HOMELAB_MOTO_REGION_ID) return harness === "zeroclaw";
   return harness === "picoclaw" || harness === "zeroclaw" || harness === "openclaw" || harness === "hermes";
 }
 
@@ -208,6 +210,7 @@ async function prepareRemoteFiles(agent: Agent): Promise<{ dir: string; image: s
 export async function launchHomelabDeploy(agentId: string): Promise<void> {
   const agent = await prisma.agent.findUnique({ where: { id: agentId } });
   if (!agent) return;
+  if (agent.region === HOMELAB_MOTO_REGION_ID) return launchMotoDeploy(agentId);
 
   try {
     await prisma.agent.update({ where: { id: agentId }, data: { status: "provisioning", deployStep: 0 } });
@@ -293,6 +296,7 @@ export async function homelabContainerAction(
   agent: Agent,
   action: "stop" | "start" | "restart"
 ): Promise<{ ok: boolean; error?: string }> {
+  if (agent.region === HOMELAB_MOTO_REGION_ID) return motoContainerAction(agent, action);
   const dir = remoteAgentDir(agent);
   const tunnel = tunnelName(agent);
   const base = `cd '${dir}' && docker compose -p ${projectName(agent)}`;
@@ -314,6 +318,7 @@ export async function homelabContainerAction(
 }
 
 export async function homelabDestroyAgent(agent: Agent): Promise<{ ok: boolean; error?: string }> {
+  if (agent.region === HOMELAB_MOTO_REGION_ID) return motoDestroyAgent(agent);
   const dir = remoteAgentDir(agent);
   const tunnel = tunnelName(agent);
   const res = await runSsh(

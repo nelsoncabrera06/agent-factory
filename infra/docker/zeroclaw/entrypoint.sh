@@ -12,6 +12,8 @@ export ZEROCLAW_DATA_DIR="${ZEROCLAW_DATA_DIR:-$DATA_DIR/data}"
 export TMPDIR="${TMPDIR:-/tmp}"
 
 mkdir -p "$ZEROCLAW_CONFIG_DIR" "$ZEROCLAW_DATA_DIR" "$DATA_DIR/workspace"
+WEB_DIST_DIR="${ZEROCLAW_WEB_DIST_DIR:-/usr/share/zeroclawlabs/web/dist}"
+GATEWAY_HOST="${ZEROCLAW_GATEWAY_HOST:-0.0.0.0}"
 
 # Escapa un string para TOML (comillas y backslashes).
 toml_escape() {
@@ -129,11 +131,11 @@ path = "${DATA_DIR}/workspace"
 [runtime_profiles.default]
 
 [gateway]
-host = "0.0.0.0"
+host = "$(toml_escape "$GATEWAY_HOST")"
 port = 42617
 allow_public_bind = true
 require_pairing = true
-web_dist_dir = "/usr/share/zeroclawlabs/web/dist"
+web_dist_dir = "$(toml_escape "$WEB_DIST_DIR")"
 ${TELEGRAM_BLOCK}
 EOF
 chmod 600 "$ZEROCLAW_CONFIG_DIR/config.toml"
