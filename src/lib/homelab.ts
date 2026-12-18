@@ -29,7 +29,7 @@ export function isHomelabMode(): boolean {
 
 export function homelabSupportedHarness(harness: string, regionId: string = "homelab"): boolean {
   if (regionId === HOMELAB_MOTO_REGION_ID) return harness === "zeroclaw";
-  if (regionId === HOMELAB_TERMUX_REGION_ID) return harness === "hermes";
+  if (regionId === HOMELAB_TERMUX_REGION_ID) return harness === "hermes" || harness === "zeroclaw" || harness === "picoclaw" || harness === "openclaw";
   return harness === "picoclaw" || harness === "zeroclaw" || harness === "openclaw" || harness === "hermes";
 }
 

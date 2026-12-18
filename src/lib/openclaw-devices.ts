@@ -5,7 +5,8 @@ import type { Agent } from "@prisma/client";
 import { containerName } from "./local-docker";
 import { runSsh } from "./homelab";
 import { sshRun } from "./gcp-provisioner";
-import { REGIONS } from "./catalog";
+import { HOMELAB_TERMUX_REGION_ID, REGIONS } from "./catalog";
+import { runTermuxSsh, termuxAgentDir } from "./homelab-termux";
 
 const execFileAsync = promisify(execFile);
 
@@ -52,6 +53,28 @@ async function runOpenClawCli(
         error: (err.stderr || err.stdout || err.message || "error ejecutando openclaw").toString().slice(-600),
       };
     }
+  }
+
+  if (agent.region === HOMELAB_TERMUX_REGION_ID) {
+    const dir = termuxAgentDir(agent);
+    const cmd = `set -eu
+BASE="${dir}"
+CACHE="$(CDPATH= cd -- "$BASE/.." && pwd)/_cache"
+set -a
+. "$BASE/af-env.sh" 2>/dev/null || true
+set +a
+export DATA_DIR="$BASE/data"
+export HOME="$BASE/data"
+export OPENCLAW_HOME="$DATA_DIR"
+export OPENCLAW_STATE_DIR="$DATA_DIR/.openclaw"
+export OPENCLAW_CONFIG_DIR="$DATA_DIR/.openclaw"
+export OPENCLAW_CONFIG_PATH="$DATA_DIR/.openclaw/openclaw.json"
+export OPENCLAW_WORKSPACE_DIR="$DATA_DIR/workspace"
+export OPENCLAW_GATEWAY_PORT=18789
+export TMPDIR="$BASE/tmp"
+exec node "$CACHE/openclaw/node_modules/openclaw/openclaw.mjs" ${quoted}`;
+    // BASE usa la ruta literal del dir (puede contener $HOME), por eso comillas dobles.
+    return runTermuxSsh(cmd, timeoutMs);
   }
 
   if (regionProvider === "homelab") {
