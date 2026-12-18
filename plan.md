@@ -213,3 +213,8 @@ Decisiones (brainstorming con ChatGPT):
 - Compose: volumen `./data:/opt/data`, `HERMES_UID/GID=1000`, sin read_only/cap_drop, healthcheck `pgrep -f 'from hermes_cli.main import main'`, tag `1.0.6`. Habilitado solo en Homelab en wizard/backend. `TELEGRAM_HOME_CHANNEL` opcional para evitar aviso `/sethome`.
 - GCP OpenClaw: prueba fallida (e2-micro 1 GB no aguanta; load 15, thrashing; timeout de deploy subido a 35 min y swap 2 GB igual no alcanza). Conclusión: OpenClaw en nube requiere e2-small/Hetzner; en GCP quedó habilitado por código pero no recomendado.
 - Agregado `agent-hermes:1.0.6` a `build-images.yml`; falta push + correr workflow para publicar en GHCR.
+
+## Backlog priorizado (pedido por Nelson, dic-2026)
+
+- **ZeroClaw + OpenCode CLI (santo grial)**: construir la imagen `agent-opencode` (worker aislado con `sst/opencode`, `/workspaces`, timeout, solo diff/resumen) y conectarla a ZeroClaw como skill/herramienta de delegación de código. Recién después extender a PicoClaw/OpenClaw/Hermes. Hoy OpenCode solo existe como proveedor de modelos (Go/Zen); `opencodeEnabled` está forzado a false en local/homelab/GCP y `agent-opencode` nunca se construyó.
+- Otros: Hetzner como proveedor de producción (terraform + provisioner), DB Turso/Neon + backend 24/7 fuera de Vercel, billing real, dashboards web para Hermes (con auth), named tunnel/dominio propio o subdominio por agente, allowlist de Telegram por usuario, STT para audios.
