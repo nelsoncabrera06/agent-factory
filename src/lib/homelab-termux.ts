@@ -408,12 +408,15 @@ export ZEROCLAW_WEB_DIST_DIR="$CACHE/zeroclaw/web/dist"
 export ZEROCLAW_GATEWAY_HOST="127.0.0.1"
 export TMPDIR="$BASE/tmp"
 export PATH="$CACHE/zeroclaw:$PATH"
+# Android/Termux (SELinux) bloquea hardlink(), que ZeroClaw usa al guardar config.toml
+# al pairar. Sin pairing el gateway acepta al webchat directo (URL trycloudflare aleatoria).
+export ZEROCLAW_gateway__require_pairing=false
 mkdir -p "$ZEROCLAW_CONFIG_DIR" "$ZEROCLAW_DATA_DIR" "$DATA_DIR/workspace" "$TMPDIR"
 if [ "\${1:-}" = "daemon" ]; then
   shift
-  exec sh "$BASE/entrypoint.sh" daemon "$@"
+  exec termux-chroot sh "$BASE/entrypoint.sh" daemon "$@"
 fi
-exec "$CACHE/zeroclaw/zeroclaw" "$@"
+exec termux-chroot "$CACHE/zeroclaw/zeroclaw" "$@"
 `,
       },
       "start.sh": {
@@ -669,25 +672,56 @@ async function startTermuxTunnel(dir: string): Promise<void> {
   await runTermuxSsh(`sh "${dir}/tunnel.sh"`, 30_000);
 }
 
-async function waitTermuxTunnelUrl(dir: string, timeoutMs = 90_000): Promise<string | null> {
+async function urlResponds(url: string, timeoutMs = 8000): Promise<boolean> {
+  try {
+    const res = await fetch(url, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { "User-Agent": "agent-factory-tunnel-check" },
+    });
+    // Cualquier respuesta HTTP real del origen/túnel (< 500) sirve; 530/502 = túnel aún no listo.
+    return res.status > 0 && res.status < 500;
+  } catch {
+    return false;
+  }
+}
+
+async function waitTermuxTunnelUrl(dir: string, timeoutMs = 150_000): Promise<string | null> {
   const deadline = Date.now() + timeoutMs;
+  let candidate: string | null = null;
   while (Date.now() < deadline) {
-    const res = await runTermuxSsh(`cat "${dir}/tunnel.log" 2>/dev/null || true`, 15_000);
-    const m = (res.stdout + "\n" + res.stderr).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
-    if (m) return m[0];
-    await new Promise((r) => setTimeout(r, 2500));
+    if (!candidate) {
+      const res = await runTermuxSsh(`cat "${dir}/tunnel.log" 2>/dev/null || true`, 15_000);
+      const m = (res.stdout + "\n" + res.stderr).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+      if (m) candidate = m[0];
+    }
+    if (candidate) {
+      // No alcanza con que cloudflared imprima la URL: esperar DNS + handshake + respuesta real.
+      if (await urlResponds(candidate)) return candidate;
+    }
+    await new Promise((r) => setTimeout(r, 3000));
   }
   return null;
 }
 
 async function readTermuxZeroClawPairingCode(dir: string): Promise<string | null> {
   for (let i = 0; i < 5; i++) {
-    const res = await runTermuxSsh(`sh "${dir}/run.sh" gateway get-paircode 2>&1 || true`, 20_000);
+    const res = await runTermuxSsh(`sh "${dir}/run.sh" gateway get-paircode --new 2>&1 || true`, 20_000);
     const m = (res.stdout + "\n" + res.stderr).match(/X-Pairing-Code:\s*([A-Za-z0-9_-]+)/);
     if (m?.[1]) return m[1];
     await new Promise((r) => setTimeout(r, 2500));
   }
   return null;
+}
+
+export async function refreshTermuxZeroClawPairingCode(agent: Agent): Promise<string | null> {
+  if (agent.region !== "homelab-termux" || agent.harness !== "zeroclaw") return null;
+  const dir = termuxAgentDir(agent);
+  const code = await readTermuxZeroClawPairingCode(dir);
+  if (code) {
+    await prisma.agent.update({ where: { id: agent.id }, data: { pairingCode: code } }).catch(() => {});
+  }
+  return code;
 }
 
 async function waitHttpHealthy(url: string, timeoutMs = 180_000): Promise<boolean> {
@@ -791,14 +825,13 @@ async function launchNativeDeploy(agent: Agent, dir: string): Promise<void> {
   await prisma.agent.update({ where: { id: agentId }, data: { deployStep: 5 } });
 
   let pairingCode: string | null = null;
-  if (harnessId === "zeroclaw") pairingCode = await readTermuxZeroClawPairingCode(dir);
-  else if (harnessId === "openclaw") pairingCode = gatewayTokenFor(agent);
+  if (harnessId === "openclaw") pairingCode = gatewayTokenFor(agent);
 
   let webUrl: string | null = null;
   await addEvent(agentId, "info", "Levantando túnel Cloudflare para la web UI del agente (URL temporal)…");
   try {
     await startTermuxTunnel(dir);
-    webUrl = await waitTermuxTunnelUrl(dir, 90_000);
+    webUrl = await waitTermuxTunnelUrl(dir, 150_000);
   } catch {
     webUrl = null;
   }
@@ -899,7 +932,7 @@ export async function termuxContainerAction(
   if (!healthy) return { ok: false, error: `${agent.harness} se inició en Termux pero /health no respondió a tiempo` };
   // El túnel quick de Cloudflare genera URL nueva al recrearse: actualizamos Agent.webUrl.
   await startTermuxTunnel(dir);
-  const webUrl = await waitTermuxTunnelUrl(dir, 90_000);
+  const webUrl = await waitTermuxTunnelUrl(dir, 150_000);
   if (webUrl) await prisma.agent.update({ where: { id: agent.id }, data: { webUrl } }).catch(() => {});
   return { ok: true };
 }

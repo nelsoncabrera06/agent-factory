@@ -107,12 +107,14 @@ export function AgentDetail({
   const steps = DEPLOY_STEPS[agent.harness as HarnessId] ?? DEPLOY_STEPS.picoclaw;
   const pending = agent.status === "queued" || agent.status === "provisioning";
 
+  const isNativeSsh = region?.provider === "homelab";
   const elapsed = Math.max(0, Date.now() - new Date(agent.deployStartedAt).getTime());
   const percent =
     agent.status === "running" || agent.status === "stopped"
       ? 100
       : Math.min(97, Math.max(3, Math.round((elapsed / (steps.length * STEP_MS)) * 100)));
   const completedSteps = agent.status === "running" || agent.status === "stopped" ? steps.length : Math.max(0, Math.min(steps.length - 1, Math.floor(elapsed / STEP_MS)));
+  const lastEvent = events.length > 0 ? events[events.length - 1] : null;
 
   const refresh = useCallback(async () => {
     const res = await fetch(`/api/agents/${agent.id}`, { cache: "no-store" });
@@ -425,17 +427,36 @@ export function AgentDetail({
       {pending && (
         <section className="card border-violet-500/30 bg-violet-500/[0.05] p-5 sm:p-6">
           <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold text-white">Desplegando {harness.name}…</h2>
-              <p className="mt-0.5 text-xs text-zinc-400">
-                Terraform → cloud-init → Docker → healthcheck. No cierres esta pestaña si querés verlo en vivo (igual sigue solo).
-              </p>
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-violet-300/30 border-t-violet-300" aria-hidden />
+              <div>
+                <h2 className="text-base font-semibold text-white">Desplegando {harness.name}…</h2>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  {isNativeSsh
+                    ? `Deploy real por SSH en ${region?.label ?? "homelab"} (instalación/arranque nativo; puede tardar). El paso actual se actualiza abajo.`
+                    : "Terraform → cloud-init → Docker → healthcheck. No cierres esta pestaña si querés verlo en vivo (igual sigue solo)."}
+                </p>
+              </div>
             </div>
-            <span className="font-mono text-lg font-semibold text-violet-200">{percent}%</span>
+            {isNativeSsh ? (
+              <span className="font-mono text-xs font-medium text-violet-200">en curso…</span>
+            ) : (
+              <span className="font-mono text-lg font-semibold text-violet-200">{percent}%</span>
+            )}
           </div>
           <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-white/8">
-            <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-400 transition-all duration-700" style={{ width: `${percent}%` }} />
+            {isNativeSsh ? (
+              <div className="h-full w-full animate-pulse rounded-full bg-gradient-to-r from-violet-500/40 via-indigo-400 to-violet-500/40" />
+            ) : (
+              <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-400 transition-all duration-700" style={{ width: `${percent}%` }} />
+            )}
           </div>
+          {lastEvent && (
+            <p className="mt-3 rounded-lg border border-white/8 bg-black/20 px-3 py-2 text-xs text-zinc-300">
+              <span className="font-medium text-violet-200">Paso actual:</span> {lastEvent.message.split("\n")[0]}
+            </p>
+          )}
+          {!isNativeSsh && (
           <ol className="mt-5 space-y-2.5">
             {steps.map((s, i) => {
               const done = i < completedSteps || agent.status === "running";
@@ -455,6 +476,7 @@ export function AgentDetail({
               );
             })}
           </ol>
+          )}
         </section>
       )}
 
