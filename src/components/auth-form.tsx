@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
   const isRegister = mode === "register";
-  const [form, setForm] = useState({ name: "", company: "", email: "", password: "" });
+  const [form, setForm] = useState({ name: "", company: "", email: "", password: "", confirmPassword: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -18,6 +18,10 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    if (isRegister && form.password !== form.confirmPassword) {
+      setError("Las contraseñas no coinciden");
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch(`/api/auth/${mode}`, {
@@ -40,7 +44,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   }
 
   function fillDemo() {
-    setForm({ name: "", company: "", email: "invitado@agentfactory.dev", password: "demo1234" });
+    setForm({ name: "", company: "", email: "invitado@agentfactory.dev", password: "demo1234", confirmPassword: "" });
     setError("");
   }
 
@@ -98,6 +102,21 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             minLength={isRegister ? 8 : undefined}
           />
         </div>
+        {isRegister && (
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-zinc-400">Confirmar contraseña</label>
+            <input
+              className="input"
+              type="password"
+              value={form.confirmPassword}
+              onChange={(e) => set("confirmPassword", e.target.value)}
+              placeholder="Repetí tu contraseña"
+              autoComplete="new-password"
+              required
+              minLength={8}
+            />
+          </div>
+        )}
 
         {error && (
           <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</div>
