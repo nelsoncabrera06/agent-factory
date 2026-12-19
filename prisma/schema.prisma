@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {
@@ -12,8 +13,8 @@ model User {
   email        String    @unique
   name         String
   passwordHash String
-  company      String?
-  role         String    @default("user") // user | admin
+  company      String?   // vacío = usuario final; mismo company = grupo/empresa (reglas a futuro)
+  role         String    @default("user") // user | admin | demo
   creditsCents Int       @default(0)
   createdAt    DateTime  @default(now())
   agents       Agent[]
@@ -22,6 +23,8 @@ model User {
   tickets      Ticket[]
   ledger       LedgerEntry[]
   providerRequests ProviderRequest[]
+
+  @@index([company])
 }
 
 model Session {

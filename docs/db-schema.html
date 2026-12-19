@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Factory — Estructura de la DB (Prisma / SQLite)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: #0b0e14; color: #e6e9ef; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  .sub { color: #8b93a7; margin-bottom: 24px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 28px; font-size: 12px; color: #8b93a7; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; align-items: start; }
+  .table { background: #121722; border: 1px solid #232a3a; border-radius: 12px; overflow: hidden; }
+  .table.user { border-color: #2f6feb; }
+  .table.agent { border-color: #2ea043; }
+  .table.billing { border-color: #d29922; }
+  .table.support { border-color: #a371f7; }
+  .table.auth { border-color: #f778ba; }
+  .thead { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: #161c2a; border-bottom: 1px solid #232a3a; }
+  .tname { font-weight: 700; font-size: 15px; letter-spacing: .2px; }
+  .trel { font-size: 11px; color: #8b93a7; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 5px 14px; vertical-align: top; border-top: 1px solid #1b2231; font-size: 12.5px; }
+  tr:first-child td { border-top: none; }
+  .col { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #c9d1d9; white-space: nowrap; }
+  .pk .col { color: #ffd479; font-weight: 700; }
+  .fk .col { color: #79c0ff; }
+  .fk .col::after { content: " FK"; font-size: 9px; color: #4d8fd6; vertical-align: super; }
+  .type { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #7d8590; font-size: 11.5px; }
+  .req { color: #ff7b72; }
+  .opt { color: #6e7681; }
+  .note { color: #8b93a7; font-size: 11.5px; padding: 0 14px 10px; }
+  .comment { color: #6e7681; font-style: italic; }
+  .secret { color: #ff9bce; }
+  .rels { margin-top: 28px; background: #121722; border: 1px solid #232a3a; border-radius: 12px; padding: 16px 20px; }
+  .rels h2 { margin: 0 0 10px; font-size: 15px; }
+  .rels ul { margin: 0; padding-left: 18px; }
+  .rels li { margin: 4px 0; color: #c9d1d9; }
+  .rels code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #79c0ff; }
+  .future { margin-top: 20px; padding: 12px 16px; border: 1px dashed #3b4356; border-radius: 10px; color: #8b93a7; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<h1>Agent Factory — Estructura de la DB</h1>
+<div class="sub">Prisma · SQLite (hoy archivo local <code>prisma/dev.db</code>; prod: mismo schema en Turso/libSQL) · 8 tablas</div>
+
+<div class="legend">
+  <span class="chip"><span class="dot" style="background:#ffd479"></span>PK (id)</span>
+  <span class="chip"><span class="dot" style="background:#79c0ff"></span>FK (relación)</span>
+  <span class="chip"><span class="dot" style="background:#ff7b72"></span>obligatorio</span>
+  <span class="chip"><span class="dot" style="background:#6e7681"></span>opcional (?)</span>
+  <span class="chip"><span class="dot" style="background:#ff9bce"></span>secreto cifrado / hash</span>
+  <span class="chip">Todos los <code>id</code> son <code>String cuid()</code></span>
+</div>
+
+<div class="grid">
+
+  <!-- USER -->
+  <div class="table user">
+    <div class="thead"><span class="tname">User</span><span class="trel">1 → N todo lo demás</span></div>
+    <table>
+      <tr class="pk"><td class="col">id</td><td class="type">String</td><td class="req">cuid PK</td></tr>
+      <tr><td class="col">email</td><td class="type">String</td><td class="req">único</td></tr>
+      <tr><td class="col">name</td><td class="type">String</td><td class="req">—</td></tr>
+      <tr><td class="col secret">passwordHash</td><td class="type">String</td><td class="req">hash scrypt/bcrypt</td></tr>
+      <tr><td class="col">company</td><td class="type">String?</td><td class="opt">vacío = usuario final · mismo company = grupo/empresa</td></tr>
+      <tr><td class="col">role</td><td class="type">String</td><td class="req">"user" | "admin" | "demo"</td></tr>
+      <tr><td class="col">creditsCents</td><td class="type">Int</td><td class="req">saldo (simulado)</td></tr>
+      <tr><td class="col">createdAt</td><td class="type">DateTime</td><td class="req">now()</td></tr>
+    </table>
+  </div>
+
+  <!-- SESSION -->
+  <div class="table auth">
+    <div class="thead"><span class="tname">Session</span><span class="trel">N → 1 User</span></div>
+    <table>
+      <tr class="pk"><td class="col">id</td><td class="type">String</td><td class="req">PK (token de cookie)</td></tr>
+      <tr class="fk"><td class="col">userId</td><td class="type">String</td><td class="req">→ User.id (cascade)</td></tr>
+      <tr><td class="col">expiresAt</td><td class="type">DateTime</td><td class="req">vencimiento</td></tr>
+      <tr><td class="col">createdAt</td><td class="type">DateTime</td><td class="req">now()</td></tr>
+    </table>
+  </div>
+
+  <!-- AGENT -->
+  <div class="table agent">
+    <div class="thead"><span class="tname">Agent</span><span class="trel">N → 1 User · 1 → N AgentEvent/Invoice</span></div>
+    <table>
+      <tr class="pk"><td class="col">id</td><td class="type">String</td><td class="req">cuid PK</td></tr>
+      <tr class="fk"><td class="col">userId</td><td class="type">String</td><td class="req">→ User.id (cascade)</td></tr>
+      <tr><td class="col">name</td><td class="type">String</td><td class="req">—</td></tr>
+      <tr><td class="col">harness</td><td class="type">String</td><td class="req">picoclaw | zeroclaw | openclaw | hermes</td></tr>
+      <tr><td class="col">planTier</td><td class="type">String</td><td class="req">lite | pro | power</td></tr>
+      <tr><td class="col">status</td><td class="type">String</td><td class="req">queued | provisioning | running | stopped | failed</td></tr>
+      <tr><td class="col">deployStep</td><td class="type">Int</td><td class="req">default 0</td></tr>
+      <tr><td class="col">deployStartedAt</td><td class="type">DateTime</td><td class="req">now()</td></tr>
+      <tr><td class="col">modelProvider</td><td class="type">String</td><td class="req">openrouter | deepseek | google | openai | anthropic | opencode-*</td></tr>
+      <tr><td class="col">modelId</td><td class="type">String</td><td class="req">ej. deepseek-v4.1-flash</td></tr>
+      <tr><td class="col secret">apiKeyEnc</td><td class="type">String?</td><td class="opt">API key cifrada AES-GCM</td></tr>
+      <tr><td class="col">apiKeyHint</td><td class="type">String?</td><td class="opt">últimos 4 chars</td></tr>
+      <tr><td class="col">channel</td><td class="type">String</td><td class="req">telegram | whatsapp | discord | none</td></tr>
+      <tr><td class="col secret">channelTokenEnc</td><td class="type">String?</td><td class="opt">token bot cifrado</td></tr>
+      <tr><td class="col">region</td><td class="type">String</td><td class="req">local-docker | homelab | homelab-moto | homelab-termux | gcp-* | hetzner-*</td></tr>
+      <tr><td class="col">serverType</td><td class="type">String</td><td class="req">default "cax11"</td></tr>
+      <tr><td class="col">imageTag</td><td class="type">String</td><td class="req">default "latest"</td></tr>
+      <tr><td class="col">monthlyPriceCents</td><td class="type">Int</td><td class="req">precio del plan</td></tr>
+      <tr><td class="col">opencodeEnabled</td><td class="type">Boolean</td><td class="req">default true</td></tr>
+      <tr><td class="col">webLauncher</td><td class="type">Boolean</td><td class="req">default false</td></tr>
+      <tr><td class="col">webPort</td><td class="type">Int?</td><td class="opt">puerto webchat</td></tr>
+      <tr><td class="col">publicIp</td><td class="type">String?</td><td class="opt">IP de la VM</td></tr>
+      <tr><td class="col">webUrl</td><td class="type">String?</td><td class="opt">URL túnel (trycloudflare)</td></tr>
+      <tr><td class="col">pairingCode</td><td class="type">String?</td><td class="opt">se borra al mostrarse</td></tr>
+      <tr><td class="col">notes</td><td class="type">String?</td><td class="opt">—</td></tr>
+      <tr><td class="col">createdAt</td><td class="type">DateTime</td><td class="req">now()</td></tr>
+      <tr><td class="col">updatedAt</td><td class="type">DateTime</td><td class="req">@updatedAt</td></tr>
+    </table>
+  </div>
+
+  <!-- AGENT EVENT -->
+  <div class="table agent">
+    <div class="thead"><span class="tname">AgentEvent</span><span class="trel">N → 1 Agent · log del deploy</span></div>
+    <table>
+      <tr class="pk"><td class="col">id</td><td class="type">String</td><td class="req">cuid PK</td></tr>
+      <tr class="fk"><td class="col">agentId</td><td class="type">String</td><td class="req">→ Agent.id (cascade)</td></tr>
+      <tr><td class="col">level</td><td class="type">String</td><td class="req">info | success | warn | error</td></tr>
+      <tr><td class="col">message</td><td class="type">String</td><td class="req">—</td></tr>
+      <tr><td class="col">createdAt</td><td class="type">DateTime</td><td class="req">now()</td></tr>
+    </table>
+  </div>
+
+  <!-- INVOICE -->
+  <div class="table billing">
+    <div class="thead"><span class="tname">Invoice</span><span class="trel">N → 1 User · N → 0..1 Agent</span></div>
+    <table>
+      <tr class="pk"><td class="col">id</td><td class="type">String</td><td class="req">cuid PK</td></tr>
+      <tr class="fk"><td class="col">userId</td><td class="type">String</td><td class="req">→ User.id (cascade)</td></tr>
+      <tr class="fk"><td class="col">agentId</td><td class="type">String?</td><td class="opt">→ Agent.id (set null)</td></tr>
+      <tr><td class="col">number</td><td class="type">String</td><td class="req">único</td></tr>
+      <tr><td class="col">description</td><td class="type">String</td><td class="req">—</td></tr>
+      <tr><td class="col">amountCents</td><td class="type">Int</td><td class="req">monto</td></tr>
+      <tr><td class="col">status</td><td class="type">String</td><td class="req">paid | open | void</td></tr>
+      <tr><td class="col">period</td><td class="type">String</td><td class="req">ej. 2026-12</td></tr>
+      <tr><td class="col">createdAt</td><td class="type">DateTime</td><td class="req">now()</td></tr>
+    </table>
+  </div>
+
+  <!-- LEDGER -->
+  <div class="table billing">
+    <div class="thead"><span class="tname">LedgerEntry</span><span class="trel">N → 1 User · movimientos de créditos</span></div>
+    <table>
+      <tr class="pk"><td class="col">id</td><td class="type">String</td><td class="req">cuid PK</td></tr>
+      <tr class="fk"><td class="col">userId</td><td class="type">String</td><td class="req">→ User.id (cascade)</td></tr>
+      <tr><td class="col">type</td><td class="type">String</td><td class="req">topup | usage | refund</td></tr>
+      <tr><td class="col">amountCents</td><td class="type">Int</td><td class="req">monto (+/-)</td></tr>
+      <tr><td class="col">description</td><td class="type">String</td><td class="req">—</td></tr>
+      <tr><td class="col">createdAt</td><td class="type">DateTime</td><td class="req">now()</td></tr>
+    </table>
+  </div>
+
+  <!-- TICKET -->
+  <div class="table support">
+    <div class="thead"><span class="tname">Ticket</span><span class="trel">N → 1 User · soporte</span></div>
+    <table>
+      <tr class="pk"><td class="col">id</td><td class="type">String</td><td class="req">cuid PK</td></tr>
+      <tr class="fk"><td class="col">userId</td><td class="type">String</td><td class="req">→ User.id (cascade)</td></tr>
+      <tr><td class="col">subject</td><td class="type">String</td><td class="req">—</td></tr>
+      <tr><td class="col">body</td><td class="type">String</td><td class="req">—</td></tr>
+      <tr><td class="col">status</td><td class="type">String</td><td class="req">open | resolved</td></tr>
+      <tr><td class="col">reply</td><td class="type">String?</td><td class="opt">respuesta</td></tr>
+      <tr><td class="col">createdAt</td><td class="type">DateTime</td><td class="req">now()</td></tr>
+    </table>
+  </div>
+
+  <!-- PROVIDER REQUEST -->
+  <div class="table support">
+    <div class="thead"><span class="tname">ProviderRequest</span><span class="trel">N → 1 User · pedidos de proveedor</span></div>
+    <table>
+      <tr class="pk"><td class="col">id</td><td class="type">String</td><td class="req">cuid PK</td></tr>
+      <tr class="fk"><td class="col">userId</td><td class="type">String</td><td class="req">→ User.id (cascade)</td></tr>
+      <tr><td class="col">providerName</td><td class="type">String</td><td class="req">—</td></tr>
+      <tr><td class="col">modelId</td><td class="type">String?</td><td class="opt">—</td></tr>
+      <tr><td class="col">harness</td><td class="type">String?</td><td class="opt">—</td></tr>
+      <tr><td class="col">agentName</td><td class="type">String?</td><td class="opt">—</td></tr>
+      <tr><td class="col">notes</td><td class="type">String?</td><td class="opt">—</td></tr>
+      <tr><td class="col">status</td><td class="type">String</td><td class="req">pending | added | rejected</td></tr>
+      <tr><td class="col">createdAt</td><td class="type">DateTime</td><td class="req">now()</td></tr>
+    </table>
+  </div>
+
+</div>
+
+<div class="rels">
+  <h2>Relaciones</h2>
+  <ul>
+    <li><code>User 1 ── N Session</code> · sesiones de login (se borran en cascada con el usuario)</li>
+    <li><code>User 1 ── N Agent</code> · agentes del usuario (cascade)</li>
+    <li><code>Agent 1 ── N AgentEvent</code> · log/pasos del deploy (cascade)</li>
+    <li><code>User 1 ── N Invoice</code> · facturas · <code>Agent 0..1 ── N Invoice</code> (si se borra el agente queda <code>agentId = null</code>)</li>
+    <li><code>User 1 ── N LedgerEntry</code> · movimientos de créditos (topup / usage / refund)</li>
+    <li><code>User 1 ── N Ticket</code> · tickets de soporte</li>
+    <li><code>User 1 ── N ProviderRequest</code> · pedidos de "sumar este proveedor"</li>
+  </ul>
+</div>
+
+<div class="future">
+  <strong>Ojo — lo que NO está en el schema hoy:</strong> no existe tabla de <code>Job</code>/<code>DeployTask</code> (la necesita el worker fuera de Vercel para hacer polling), ni tabla de <code>ApiToken</code>/sesiones de API, ni <code>Usage</code> de tokens por agente. Se agregarían al implementar el worker y el billing real. Tampoco hay tabla de nodos/servidores (POCO, Moto, GCP se resuelven por config/env).
+</div>
+
+</body>
+</html>

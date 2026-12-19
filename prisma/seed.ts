@@ -1,7 +1,15 @@
 import { PrismaClient } from "@prisma/client";
+import { PrismaLibSQL } from "@prisma/adapter-libsql";
 import crypto from "crypto";
 
-const prisma = new PrismaClient();
+const prisma = process.env.TURSO_DATABASE_URL
+  ? new PrismaClient({
+      adapter: new PrismaLibSQL({
+        url: process.env.TURSO_DATABASE_URL,
+        authToken: process.env.TURSO_AUTH_TOKEN,
+      }),
+    })
+  : new PrismaClient();
 const SECRET = process.env.APP_SECRET ?? "dev-secret-change-me";
 
 function encrypt(plain: string): string {
