@@ -20,6 +20,5 @@ dev_local/
 infra/terraform/gcp/terraform.tfvars
 infra/terraform/gcp/.terraform*
 .af-gcp
-.env-vercel
 .worker-dist
 .env.worker

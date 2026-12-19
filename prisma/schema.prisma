@@ -15,6 +15,7 @@ model User {
   email        String    @unique
   name         String
   passwordHash String
+  googleId     String?   @unique // sub de Google OAuth (login con Google)
   company      String?   // vacío = usuario final; mismo company = grupo/empresa (reglas a futuro)
   role         String    @default("user") // user | admin | demo
   creditsCents Int       @default(0)

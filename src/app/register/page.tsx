@@ -11,7 +11,7 @@ export default async function RegisterPage() {
       <div className="card w-full max-w-md p-7 sm:p-8">
         <AuthForm mode="register" />
       </div>
-      <Link href="/" className="mt-6 text-sm text-zinc-500 hover:text-zinc-300">← Volver a la landing</Link>
+      <Link href="/" className="mt-6 text-sm text-zinc-500 hover:text-zinc-300">← Volver al home</Link>
     </div>
   );
 }
