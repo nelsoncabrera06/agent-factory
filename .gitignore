@@ -17,7 +17,6 @@ next-env.d.ts
 
 dev_local/
 .af-deploy
-docs/
 
 infra/terraform/gcp/terraform.tfvars
 infra/terraform/gcp/.terraform*
