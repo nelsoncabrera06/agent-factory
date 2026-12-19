@@ -7,6 +7,7 @@ import type { Agent } from "@prisma/client";
 import { prisma } from "./db";
 import { generateAgentConfig } from "./config-generator";
 import { DEPLOY_STEPS, HARNESSES, type HarnessId } from "./catalog";
+import { patchPicoclawEntrypoint } from "./homelab-termux";
 
 const execFileAsync = promisify(execFile);
 
@@ -15,7 +16,13 @@ const ZEROCLAW_URL =
   "https://github.com/zeroclaw-labs/zeroclaw/releases/download/v0.9.1/zeroclaw-aarch64-unknown-linux-musl.tar.gz";
 const ZEROCLAW_ARM64_SHA256 = "fa489ca807cd731157b66f736d5107e56544f3c01167689bb48163e3dfe82c8b";
 const CLOUDFLARED_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64";
+const PICOCLAW_VERSION = "v0.3.1";
+const PICOCLAW_URL =
+  "https://github.com/sipeed/picoclaw/releases/download/v0.3.1/picoclaw_Linux_arm64.tar.gz";
+const PICOCLAW_ARM64_SHA256 = "e78ab0de05d000698ff8b32458e71cb3134e52e9eaf540e3323a72e9914de060";
 const MOTO_GATEWAY_PORT = 42617;
+const MOTO_PICOCLAW_PORT = 18790;
+const MOTO_PICOCLAW_WEB_PORT = 18800;
 
 /**
  * Nodo "Moto G3" del homelab: Motorola Moto G3 con postmarketOS/Linux nativo (aarch64, 1 GB RAM).
@@ -117,13 +124,51 @@ async function writeRemoteFile(dir: string, name: string, content: string, mode 
   if (!res.ok) throw new Error(`No se pudo escribir ${target} en el Moto G3: ${res.error ?? "error SSH"}`);
 }
 
-function buildScripts(root: string): Record<string, { content: string; mode: string }> {
+function buildScripts(root: string, harness: "zeroclaw" | "picoclaw"): Record<string, { content: string; mode: string }> {
   const cache = `${root}/_cache`;
-  return {
-    "af-env.sh": { content: "", mode: "600" }, // se escribe aparte con toShellEnv
-    "run.sh": {
-      mode: "755",
-      content: `#!/bin/sh
+  const tunnelPort = harness === "picoclaw" ? MOTO_PICOCLAW_WEB_PORT : MOTO_GATEWAY_PORT;
+  const commonStop = `#!/bin/sh
+set -eu
+BASE="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
+for NAME in tunnel launcher agent; do
+  PIDFILE="$BASE/$NAME.pid"
+  if [ -f "$PIDFILE" ]; then
+    PID="$(cat "$PIDFILE")"
+    if kill -0 "$PID" 2>/dev/null; then
+      kill "$PID" 2>/dev/null || true
+      I=0
+      while kill -0 "$PID" 2>/dev/null && [ "$I" -lt 15 ]; do
+        sleep 1
+        I=$((I + 1))
+      done
+      kill -9 "$PID" 2>/dev/null || true
+    fi
+    rm -f "$PIDFILE"
+  fi
+done
+`;
+  const tunnel = {
+    mode: "755",
+    content: `#!/bin/sh
+set -eu
+BASE="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
+CACHE=${shellQuote(cache)}
+if [ -f "$BASE/tunnel.pid" ] && kill -0 "$(cat "$BASE/tunnel.pid")" 2>/dev/null; then
+  exit 0
+fi
+rm -f "$BASE/tunnel.pid" "$BASE/tunnel.log"
+nohup "$CACHE/cloudflared" tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:${tunnelPort} > "$BASE/tunnel.log" 2>&1 < /dev/null &
+echo $! > "$BASE/tunnel.pid"
+`,
+  };
+  const stop = { mode: "755", content: commonStop };
+
+  if (harness === "zeroclaw") {
+    return {
+      "af-env.sh": { content: "", mode: "600" },
+      "run.sh": {
+        mode: "755",
+        content: `#!/bin/sh
 set -eu
 BASE="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
 CACHE=${shellQuote(cache)}
@@ -145,10 +190,10 @@ if [ "\${1:-}" = "daemon" ]; then
 fi
 exec "$CACHE/zeroclaw/zeroclaw" "$@"
 `,
-    },
-    "start.sh": {
-      mode: "755",
-      content: `#!/bin/sh
+      },
+      "start.sh": {
+        mode: "755",
+        content: `#!/bin/sh
 set -eu
 BASE="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
 if [ -f "$BASE/agent.pid" ] && kill -0 "$(cat "$BASE/agent.pid")" 2>/dev/null; then
@@ -158,52 +203,62 @@ rm -f "$BASE/agent.pid"
 nohup sh "$BASE/run.sh" daemon > "$BASE/agent.log" 2>&1 < /dev/null &
 echo $! > "$BASE/agent.pid"
 `,
-    },
-    "stop.sh": {
-      mode: "755",
-      content: `#!/bin/sh
-set -eu
-BASE="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
-for NAME in tunnel agent; do
-  PIDFILE="$BASE/$NAME.pid"
-  if [ -f "$PIDFILE" ]; then
-    PID="$(cat "$PIDFILE")"
-    if kill -0 "$PID" 2>/dev/null; then
-      kill "$PID" 2>/dev/null || true
-      I=0
-      while kill -0 "$PID" 2>/dev/null && [ "$I" -lt 15 ]; do
-        sleep 1
-        I=$((I + 1))
-      done
-      kill -9 "$PID" 2>/dev/null || true
-    fi
-    rm -f "$PIDFILE"
-  fi
-done
-`,
-    },
-    "tunnel.sh": {
+      },
+      "stop.sh": stop,
+      "tunnel.sh": tunnel,
+    };
+  }
+
+  return {
+    "af-env.sh": { content: "", mode: "600" },
+    "run.sh": {
       mode: "755",
       content: `#!/bin/sh
 set -eu
 BASE="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
 CACHE=${shellQuote(cache)}
-if [ -f "$BASE/tunnel.pid" ] && kill -0 "$(cat "$BASE/tunnel.pid")" 2>/dev/null; then
-  exit 0
-fi
-rm -f "$BASE/tunnel.pid" "$BASE/tunnel.log"
-nohup "$CACHE/cloudflared" tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:${MOTO_GATEWAY_PORT} > "$BASE/tunnel.log" 2>&1 < /dev/null &
-echo $! > "$BASE/tunnel.pid"
+set -a
+. "$BASE/af-env.sh"
+set +a
+export DATA_DIR="$BASE/data"
+export HOME="$BASE/data"
+export PICOCLAW_HOME="$DATA_DIR"
+export PICOCLAW_CONFIG="$DATA_DIR/config.json"
+export TMPDIR="$BASE/tmp"
+export PATH="$CACHE/picoclaw:$PATH"
+mkdir -p "$DATA_DIR/workspace" "$TMPDIR"
+exec sh "$BASE/entrypoint.sh" gateway "$@"
 `,
     },
+    "start.sh": {
+      mode: "755",
+      content: `#!/bin/sh
+set -eu
+BASE="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
+CACHE=${shellQuote(cache)}
+if [ ! -f "$BASE/agent.pid" ] || ! kill -0 "$(cat "$BASE/agent.pid")" 2>/dev/null; then
+  rm -f "$BASE/agent.pid"
+  nohup sh "$BASE/run.sh" > "$BASE/agent.log" 2>&1 < /dev/null &
+  echo $! > "$BASE/agent.pid"
+fi
+if [ ! -f "$BASE/launcher.pid" ] || ! kill -0 "$(cat "$BASE/launcher.pid")" 2>/dev/null; then
+  rm -f "$BASE/launcher.pid"
+  mkdir -p "$BASE/data"
+  nohup env HOME="$BASE/data" PICOCLAW_HOME="$BASE/data" PICOCLAW_CONFIG="$BASE/data/config.json" PATH="$CACHE/picoclaw:$PATH" "$CACHE/picoclaw/picoclaw-launcher" -console -no-browser -host 127.0.0.1 -port ${MOTO_PICOCLAW_WEB_PORT} "$BASE/data/config.json" > "$BASE/launcher.log" 2>&1 < /dev/null &
+  echo $! > "$BASE/launcher.pid"
+fi
+`,
+    },
+    "stop.sh": stop,
+    "tunnel.sh": tunnel,
   };
 }
 
-async function ensureBinaries(): Promise<void> {
+async function ensureBinaries(harness: "zeroclaw" | "picoclaw"): Promise<void> {
   const cache = `${motoRoot()}/_cache`;
-  const cmd = `set -e
-mkdir -p ${shellQuote(cache)}
-ZC=${shellQuote(cache)}/zeroclaw
+  const zcBlock =
+    harness === "zeroclaw"
+      ? `ZC=${shellQuote(cache)}/zeroclaw
 if [ ! -x "$ZC/zeroclaw" ] || [ ! -d "$ZC/web/dist" ]; then
   cd ${shellQuote(cache)}
   rm -rf zeroclaw.tmp zeroclaw.tar.gz
@@ -216,7 +271,24 @@ if [ ! -x "$ZC/zeroclaw" ] || [ ! -d "$ZC/web/dist" ]; then
   mv zeroclaw.tmp zeroclaw
   echo "zeroclaw ${ZEROCLAW_VERSION} instalado"
 fi
-CF=${shellQuote(cache)}/cloudflared
+`
+      : `PC=${shellQuote(cache)}/picoclaw
+if [ ! -x "$PC/picoclaw" ] || [ ! -x "$PC/picoclaw-launcher" ]; then
+  cd ${shellQuote(cache)}
+  rm -rf picoclaw.tmp picoclaw.tar.gz
+  wget -q -T 60 -O picoclaw.tar.gz ${shellQuote(PICOCLAW_URL)}
+  echo "${PICOCLAW_ARM64_SHA256}  picoclaw.tar.gz" | sha256sum -c -
+  mkdir -p picoclaw.tmp
+  tar -xzf picoclaw.tar.gz -C picoclaw.tmp
+  rm -f picoclaw.tar.gz
+  rm -rf picoclaw
+  mv picoclaw.tmp picoclaw
+  echo "picoclaw ${PICOCLAW_VERSION} instalado"
+fi
+`;
+  const cmd = `set -e
+mkdir -p ${shellQuote(cache)}
+${zcBlock}CF=${shellQuote(cache)}/cloudflared
 if [ ! -x "$CF" ]; then
   wget -q -T 60 -O "$CF.tmp" ${shellQuote(CLOUDFLARED_URL)}
   chmod +x "$CF.tmp"
@@ -230,11 +302,11 @@ fi
   }
 }
 
-async function waitMotoHealthy(timeoutMs = 180_000): Promise<boolean> {
+async function waitMotoHealthy(port: number, timeoutMs = 180_000): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const res = await runMotoSsh(
-      `wget -q -O - http://127.0.0.1:${MOTO_GATEWAY_PORT}/health 2>/dev/null | head -c 200`,
+      `wget -q -O - http://127.0.0.1:${port}/health 2>/dev/null | head -c 200`,
       15_000
     );
     if (res.ok) return true;
@@ -279,15 +351,18 @@ export async function launchMotoDeploy(agentId: string): Promise<void> {
     await addEvent(agentId, "info", `Modo Moto G3: conectando por SSH a ${motoHost()} y preparando ${dir}/ (Linux nativo, sin Docker)`);
 
     const harness = HARNESSES[agent.harness as HarnessId] ?? HARNESSES.zeroclaw;
-    if (agent.harness !== "zeroclaw") {
+    if (agent.harness !== "zeroclaw" && agent.harness !== "picoclaw") {
       await prisma.agent.update({ where: { id: agentId }, data: { status: "failed" } });
-      await addEvent(agentId, "error", "El Moto G3 (postmarketOS, 1 GB RAM) solo soporta ZeroClaw por ahora.");
+      await addEvent(agentId, "error", "El Moto G3 (postmarketOS, 1 GB RAM) solo soporta ZeroClaw y PicoClaw; OpenClaw/Hermes no entran en 1 GB.");
       return;
     }
+    const motoHarness = agent.harness as "zeroclaw" | "picoclaw";
+    const healthPort = motoHarness === "picoclaw" ? MOTO_PICOCLAW_PORT : MOTO_GATEWAY_PORT;
 
     const bundle = generateAgentConfig({ ...agent, opencodeEnabled: false });
-    const entrypoint = await readFile(path.resolve(process.cwd(), "infra/docker/zeroclaw/entrypoint.sh"), "utf8");
-    const scripts = buildScripts(motoRoot());
+    const entrypointRaw = await readFile(path.resolve(process.cwd(), `infra/docker/${motoHarness}/entrypoint.sh`), "utf8");
+    const entrypoint = motoHarness === "picoclaw" ? patchPicoclawEntrypoint(entrypointRaw, agent) : entrypointRaw;
+    const scripts = buildScripts(motoRoot(), motoHarness);
 
     const mk = await runMotoSsh(`mkdir -p '${dir}/data' '${dir}/tmp' && chmod 700 '${dir}'`, 20_000);
     if (!mk.ok) {
@@ -305,9 +380,13 @@ export async function launchMotoDeploy(agentId: string): Promise<void> {
     }
     await prisma.agent.update({ where: { id: agentId }, data: { deployStep: 2 } });
 
-    await addEvent(agentId, "info", `Instalando/verificando binarios estáticos (ZeroClaw ${ZEROCLAW_VERSION} aarch64 + cloudflared) en ${motoRoot()}/_cache…`);
+    await addEvent(
+      agentId,
+      "info",
+      `Instalando/verificando binarios estáticos (${motoHarness === "picoclaw" ? `PicoClaw ${PICOCLAW_VERSION}` : `ZeroClaw ${ZEROCLAW_VERSION}`} aarch64 + cloudflared) en ${motoRoot()}/_cache…`
+    );
     try {
-      await ensureBinaries();
+      await ensureBinaries(motoHarness);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       await prisma.agent.update({ where: { id: agentId }, data: { status: "failed" } });
@@ -316,30 +395,30 @@ export async function launchMotoDeploy(agentId: string): Promise<void> {
     }
     await prisma.agent.update({ where: { id: agentId }, data: { deployStep: 3 } });
 
-    await addEvent(agentId, "info", `Arrancando ZeroClaw nativo (${harness.name}) con datos en ${dir}/data …`);
+    await addEvent(agentId, "info", `Arrancando ${harness.name} nativo en el Moto G3 con datos en ${dir}/data …`);
     // Si ya había un proceso (re-deploy por cambio de config), lo detenemos antes de arrancar.
     const start = await runMotoSsh(`sh '${dir}/stop.sh' >/dev/null 2>&1 || true; sh '${dir}/start.sh'`, 30_000);
     if (!start.ok) {
       await prisma.agent.update({ where: { id: agentId }, data: { status: "failed" } });
-      await addEvent(agentId, "error", `No se pudo iniciar ZeroClaw en el Moto G3: ${start.error ?? "error desconocido"}`);
+      await addEvent(agentId, "error", `No se pudo iniciar ${harness.name} en el Moto G3: ${start.error ?? "error desconocido"}`);
       return;
     }
 
-    const healthy = await waitMotoHealthy(180_000);
+    const healthy = await waitMotoHealthy(healthPort, 180_000);
     if (!healthy) {
       const logs = await runMotoSsh(`tail -n 40 '${dir}/agent.log' 2>/dev/null || true`, 15_000);
       await prisma.agent.update({ where: { id: agentId }, data: { status: "failed" } });
       await addEvent(
         agentId,
         "error",
-        `ZeroClaw arrancó en el Moto G3 pero el gateway :${MOTO_GATEWAY_PORT}/health no respondió a tiempo. Últimos logs:\n${(logs.stdout || "").slice(-1000)}`
+        `${harness.name} arrancó en el Moto G3 pero el gateway :${healthPort}/health no respondió a tiempo. Últimos logs:\n${(logs.stdout || "").slice(-1000)}`
       );
       return;
     }
     await prisma.agent.update({ where: { id: agentId }, data: { deployStep: 5 } });
-    await addEvent(agentId, "info", `Gateway ZeroClaw healthy en 127.0.0.1:${MOTO_GATEWAY_PORT} (postmarketOS aarch64)`);
+    await addEvent(agentId, "info", `Gateway ${harness.name} healthy en 127.0.0.1:${healthPort} (postmarketOS aarch64)`);
 
-    const pairingCode = await readPairingCode(dir);
+    const pairingCode = motoHarness === "zeroclaw" ? await readPairingCode(dir) : null;
 
     let webUrl: string | null = null;
     await addEvent(agentId, "info", "Levantando túnel Cloudflare para la web UI del agente (URL temporal)…");
@@ -362,7 +441,7 @@ export async function launchMotoDeploy(agentId: string): Promise<void> {
     await addEvent(
       agentId,
       "success",
-      `Agente "${agent.name}" online en Moto G3 (${motoHost()} · postmarketOS nativo sin Docker) · binario ZeroClaw ${ZEROCLAW_VERSION} healthy · datos en ${dir}/data persistentes · /webchat redirige a la URL actual.`
+      `Agente "${agent.name}" online en Moto G3 (${motoHost()} · postmarketOS nativo sin Docker) · ${harness.name} healthy · datos en ${dir}/data persistentes · /webchat redirige a la URL actual.`
     );
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -387,8 +466,9 @@ export async function motoContainerAction(
     30_000
   );
   if (!start.ok) return { ok: false, error: start.error };
-  const healthy = await waitMotoHealthy(120_000);
-  if (!healthy) return { ok: false, error: "ZeroClaw se inició en el Moto G3 pero el gateway no quedó healthy a tiempo" };
+  const healthPort = agent.harness === "picoclaw" ? MOTO_PICOCLAW_PORT : MOTO_GATEWAY_PORT;
+  const healthy = await waitMotoHealthy(healthPort, 120_000);
+  if (!healthy) return { ok: false, error: `${agent.harness} se inició en el Moto G3 pero el gateway no quedó healthy a tiempo` };
 
   // El túnel quick de Cloudflare saca URL nueva al recrearse: actualizamos Agent.webUrl.
   const tun = await runMotoSsh(`sh '${dir}/tunnel.sh'`, 30_000);

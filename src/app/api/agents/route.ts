@@ -74,7 +74,7 @@ export async function POST(req: Request) {
     } else if (deployProvider === "homelab" && !homelabSupportedHarness(harness.id, region.id)) {
       return fail(
         region.id === "homelab-moto"
-          ? "En el Moto G3 (1 GB RAM, postmarketOS nativo) solo está soportado ZeroClaw."
+          ? "En el Moto G3 (1 GB RAM, postmarketOS nativo) solo están soportados ZeroClaw y PicoClaw (OpenClaw/Hermes no entran)."
           : region.id === "homelab-termux"
             ? "En el POCO X3 (Termux sin root) están soportados Hermes, ZeroClaw, PicoClaw y OpenClaw."
             : "En Homelab están soportados PicoClaw, ZeroClaw, OpenClaw y Hermes."

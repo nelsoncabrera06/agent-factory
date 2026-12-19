@@ -81,7 +81,7 @@ export function NewAgentWizard({
   };
   const regionSupported = (regionId: string, harnessId: HarnessId) => {
     const provider = REGIONS.find((r) => r.id === regionId)?.provider ?? "hetzner";
-    if (regionId === HOMELAB_MOTO_REGION_ID) return harnessId === "zeroclaw";
+    if (regionId === HOMELAB_MOTO_REGION_ID) return harnessId === "zeroclaw" || harnessId === "picoclaw";
     if (regionId === HOMELAB_TERMUX_REGION_ID) return harnessId === "hermes" || harnessId === "zeroclaw" || harnessId === "picoclaw" || harnessId === "openclaw";
     if (provider === "local") {
       return harnessId === "picoclaw" || harnessId === "zeroclaw" || harnessId === "openclaw";
@@ -286,7 +286,7 @@ export function NewAgentWizard({
             {regionDef.provider === "homelab" && (
               <p className="mt-3 rounded-lg border border-violet-500/25 bg-violet-500/[0.08] px-3 py-2 text-xs text-violet-200/90">
                 {regionDef.id === HOMELAB_MOTO_REGION_ID
-                  ? "Moto G3 activo: deploy real por SSH a tu Moto G3 con postmarketOS/Linux nativo (sin Docker). Binario estático de ZeroClaw + datos persistentes en ./data + web UI por túnel Cloudflare. Solo ZeroClaw (1 GB RAM)."
+                  ? "Moto G3 activo: deploy real por SSH a tu Moto G3 con postmarketOS/Linux nativo (sin Docker). Binarios nativos + datos persistentes en ./data + web UI por túnel Cloudflare. Solo ZeroClaw y PicoClaw (1 GB RAM; OpenClaw/Hermes no entran)."
                   : regionDef.id === HOMELAB_TERMUX_REGION_ID
                     ? "POCO X3 (Termux) activo: deploy real por SSH a Android sin root ni Docker. Soporta Hermes (APT oficial), ZeroClaw (binario estático), PicoClaw (binario Go vía termux-chroot) y OpenClaw (npm + Node de Termux). Config/datos aislados en ./data, proceso en background con termux-wake-lock y web UI publicada por túnel Cloudflare temporal (ZeroClaw/PicoClaw/OpenClaw). Sin navegador headless."
                     : "Homelab activo: deploy real por SSH a tu laptop/PC Linux (no esta Mac). Volumen persistente en ./data y web UI por túnel (ngrok/Cloudflare). PicoClaw, ZeroClaw, OpenClaw y Hermes (Hermes solo Telegram/CLI por ahora)."}
@@ -641,7 +641,7 @@ export function NewAgentWizard({
                             : "GCP e2-micro Always Free (30 GB disco standard) para PicoClaw/ZeroClaw. Ojo: la IPv4 pública puede facturarse ~US$3,6/mes; tené alerta de presupuesto."
                         : regionDef.provider === "homelab"
                           ? regionDef.id === HOMELAB_MOTO_REGION_ID
-                            ? "Moto G3 (postmarketOS, 1 GB RAM): deploy nativo por SSH sin Docker, solo ZeroClaw. Web UI por túnel Cloudflare."
+                            ? "Moto G3 (postmarketOS, 1 GB RAM): deploy nativo por SSH sin Docker, solo ZeroClaw y PicoClaw. Web UI por túnel Cloudflare."
                             : regionDef.id === HOMELAB_TERMUX_REGION_ID
                               ? "POCO X3 (Android + Termux sin root): deploy nativo por SSH (Hermes/ZeroClaw/PicoClaw/OpenClaw), datos en ./data, gateway con termux-wake-lock y web UI por túnel Cloudflare (ZeroClaw/PicoClaw/OpenClaw). Sin Docker ni Playwright."
                               : "Homelab Linux por SSH con Docker Compose y volumen ./data persistente. Web UI por túnel."

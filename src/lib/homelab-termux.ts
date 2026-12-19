@@ -754,7 +754,7 @@ function picoclawPicoToken(agent: Pick<Agent, "id">): string {
 }
 
 /** Agrega el canal "pico" al config.json que genera el entrypoint de PicoClaw (sin él el launcher no puede chat). */
-function patchPicoclawEntrypoint(src: string, agent: Pick<Agent, "id">): string {
+export function patchPicoclawEntrypoint(src: string, agent: Pick<Agent, "id">): string {
   const token = picoclawPicoToken(agent);
   let out = src;
   const picoLine = `PICO_JSON='"pico": {"enabled": true, "type": "pico", "settings": {"token": "'"${token}"'"}}'\n`;
