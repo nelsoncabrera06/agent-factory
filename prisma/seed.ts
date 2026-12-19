@@ -182,16 +182,6 @@ async function seedAccount(opts: {
 }
 
 async function main() {
-  if (process.env.SEED_DEMO_ONLY !== "1") {
-    await seedAccount({
-      email: "demo@agentfactory.dev",
-      name: "Nelson Cabrera",
-      company: "Agent Factory Demo",
-      role: "admin",
-      password: "demo1234",
-      creditsCents: 1850,
-    });
-  }
   await seedAccount({
     email: DEMO_EMAIL,
     name: "Visitante Demo",
@@ -201,7 +191,6 @@ async function main() {
     creditsCents: 1850,
   });
   console.log("Seed listo:");
-  console.log("  admin: demo@agentfactory.dev / demo1234");
   console.log("  demo (solo lectura):", DEMO_EMAIL, "/ demo1234");
 }
 
