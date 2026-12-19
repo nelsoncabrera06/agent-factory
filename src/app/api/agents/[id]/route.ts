@@ -6,6 +6,7 @@ import { PROVIDERS, REGIONS } from "@/lib/catalog";
 import { deployLocalAgent, removeLocalAgent } from "@/lib/local-docker";
 import { gcpDestroyAgent } from "@/lib/gcp-provisioner";
 import { homelabDestroyAgent, launchHomelabDeploy } from "@/lib/homelab";
+import { enqueueJob, isWorkerMode } from "@/lib/jobs";
 
 interface Ctx {
   params: Promise<{ id: string }>;
@@ -59,10 +60,17 @@ export async function PATCH(req: Request, ctx: Ctx) {
     });
     const regionProvider = REGIONS.find((r) => r.id === updated.region)?.provider ?? "hetzner";
     if (regionProvider === "homelab" && updated.status === "running") {
-      await prisma.agentEvent.create({
-        data: { agentId: agent.id, level: "info", message: "Aplicando nueva configuración en el homelab (re-escribiendo archivos por SSH)…" },
-      });
-      void launchHomelabDeploy(updated.id);
+      if (isWorkerMode()) {
+        await enqueueJob("deploy", updated.id);
+        await prisma.agentEvent.create({
+          data: { agentId: agent.id, level: "info", message: "Nueva configuración encolada para el worker (POCO)…" },
+        });
+      } else {
+        await prisma.agentEvent.create({
+          data: { agentId: agent.id, level: "info", message: "Aplicando nueva configuración en el homelab (re-escribiendo archivos por SSH)…" },
+        });
+        void launchHomelabDeploy(updated.id);
+      }
     }
     if (regionProvider === "local" && updated.status === "running") {
       const res = await deployLocalAgent(updated, { recreate: true });
@@ -91,6 +99,11 @@ export async function DELETE(_req: Request, ctx: Ctx) {
       if (!res.ok) return fail(res.error ?? "No se pudo destruir la VM en GCP", 500);
     }
     if (regionProvider === "homelab") {
+      if (isWorkerMode()) {
+        await enqueueJob("destroy", agent.id, { agent });
+        await prisma.agent.delete({ where: { id: agent.id } });
+        return ok({ ok: true });
+      }
       const res = await homelabDestroyAgent(agent);
       if (!res.ok) return fail(res.error ?? "No se pudo destruir el agente en el homelab", 500);
     }

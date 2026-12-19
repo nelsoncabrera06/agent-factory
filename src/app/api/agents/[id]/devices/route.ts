@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { HttpError, requireUser, requireWritableUser } from "@/lib/auth";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 import { listPendingOpenClawDevices, approveOpenClawDevice } from "@/lib/openclaw-devices";
+import { isWorkerMode } from "@/lib/jobs";
 
 interface Ctx {
   params: Promise<{ id: string }>;
@@ -20,6 +21,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     const { id } = await ctx.params;
     const agent = await ownedAgent(user.id, id);
     if (agent.harness !== "openclaw") return ok({ pending: [] });
+    if (isWorkerMode()) return ok({ pending: [], detail: "Aprobación de navegadores no disponible en modo worker todavía" });
     const res = await listPendingOpenClawDevices(agent);
     return ok({ pending: res.pending, detail: res.ok ? undefined : res.detail });
   });
@@ -34,6 +36,7 @@ export async function POST(req: Request, ctx: Ctx) {
     const body = await readJson(req);
     const requestId = str(body.requestId, 120);
     if (!requestId) return fail("Falta requestId");
+    if (isWorkerMode()) return fail("Aprobación de navegadores no disponible en modo worker todavía", 501);
     const res = await approveOpenClawDevice(agent, requestId);
     if (!res.ok) return fail(res.detail ?? "No se pudo aprobar el navegador", 500);
     await prisma.agentEvent.create({

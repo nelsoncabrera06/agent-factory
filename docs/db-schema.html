@@ -46,7 +46,7 @@
 </head>
 <body>
 <h1>Agent Factory — Estructura de la DB</h1>
-<div class="sub">Prisma · SQLite (hoy archivo local <code>prisma/dev.db</code>; prod: mismo schema en Turso/libSQL) · 8 tablas</div>
+<div class="sub">Prisma · SQLite (hoy archivo local <code>prisma/dev.db</code>; prod: mismo schema en Turso/libSQL) · 9 tablas</div>
 
 <div class="legend">
   <span class="chip"><span class="dot" style="background:#ffd479"></span>PK (id)</span>
@@ -190,6 +190,24 @@
     </table>
   </div>
 
+  <!-- JOB -->
+  <div class="table agent">
+    <div class="thead"><span class="tname">Job</span><span class="trel">cola del worker (POCO · polling Turso)</span></div>
+    <table>
+      <tr class="pk"><td class="col">id</td><td class="type">String</td><td class="req">cuid PK</td></tr>
+      <tr><td class="col">type</td><td class="type">String</td><td class="req">deploy | action | destroy</td></tr>
+      <tr><td class="col">agentId</td><td class="type">String</td><td class="req">id del agente (sin FK: sobrevive al delete)</td></tr>
+      <tr><td class="col">payload</td><td class="type">String?</td><td class="opt">JSON ({ action } o snapshot del agente)</td></tr>
+      <tr><td class="col">status</td><td class="type">String</td><td class="req">pending | running | done | failed</td></tr>
+      <tr><td class="col">attempts</td><td class="type">Int</td><td class="req">default 0</td></tr>
+      <tr><td class="col">worker</td><td class="type">String?</td><td class="opt">host-pid que lo tomó</td></tr>
+      <tr><td class="col">error</td><td class="type">String?</td><td class="opt">detalle si falló</td></tr>
+      <tr><td class="col">createdAt</td><td class="type">DateTime</td><td class="req">now()</td></tr>
+      <tr><td class="col">startedAt</td><td class="type">DateTime?</td><td class="opt">cuando lo tomó el worker</td></tr>
+      <tr><td class="col">finishedAt</td><td class="type">DateTime?</td><td class="opt">cuando terminó</td></tr>
+    </table>
+  </div>
+
 </div>
 
 <div class="rels">
@@ -206,7 +224,7 @@
 </div>
 
 <div class="future">
-  <strong>Ojo — lo que NO está en el schema hoy:</strong> no existe tabla de <code>Job</code>/<code>DeployTask</code> (la necesita el worker fuera de Vercel para hacer polling), ni tabla de <code>ApiToken</code>/sesiones de API, ni <code>Usage</code> de tokens por agente. Se agregarían al implementar el worker y el billing real. Tampoco hay tabla de nodos/servidores (POCO, Moto, GCP se resuelven por config/env).
+  <strong>Ojo — lo que NO está en el schema hoy:</strong> no hay tabla de <code>ApiToken</code>/sesiones de API ni <code>Usage</code> de tokens por agente. Tampoco hay tabla de nodos/servidores (POCO, Moto, GCP se resuelven por config/env). <code>Job</code> se usa para que el panel en Vercel encole deploys/acciones y el worker del POCO los ejecute.
 </div>
 
 </body>

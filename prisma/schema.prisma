@@ -1,6 +1,8 @@
 generator client {
   provider        = "prisma-client-js"
   previewFeatures = ["driverAdapters"]
+  // Motor WASM (sin binario nativo): el cliente generado es portable y corre igual en Vercel y en Termux/Android.
+  engineType      = "client"
 }
 
 datasource db {
@@ -135,4 +137,22 @@ model ProviderRequest {
   createdAt    DateTime @default(now())
 
   @@index([userId])
+}
+
+// Cola de trabajos para el worker que corre fuera de Vercel (POCO/Termux, polling a Turso).
+model Job {
+  id         String    @id @default(cuid())
+  type       String // deploy | action | destroy
+  agentId    String
+  payload    String? // JSON (ej. { action } o snapshot del agente para destroy)
+  status     String    @default("pending") // pending | running | done | failed
+  attempts   Int       @default(0)
+  worker     String?
+  error      String?
+  createdAt  DateTime  @default(now())
+  startedAt  DateTime?
+  finishedAt DateTime?
+
+  @@index([status, createdAt])
+  @@index([agentId])
 }

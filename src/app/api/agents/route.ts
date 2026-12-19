@@ -6,6 +6,7 @@ import { syncAgents } from "@/lib/provisioner";
 import { allocateLocalPort, containerName, deployLocalAgent, getZeroClawPairingCode, isLocalDockerMode, localImageFor, localImageForAgent } from "@/lib/local-docker";
 import { gcpMachineType, gcpSupportedHarness, isGcpMode, launchGcpDeploy } from "@/lib/gcp-provisioner";
 import { homelabImageTag, homelabSupportedHarness, isHomelabMode, launchHomelabDeploy } from "@/lib/homelab";
+import { enqueueJob, isWorkerMode } from "@/lib/jobs";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 import { canUseProvider } from "@/lib/roles";
 
@@ -63,6 +64,9 @@ export async function POST(req: Request) {
       return fail("Las regiones Docker local, Homelab y GCP son solo para administradores. Próximamente vas a poder desplegar en producción.", 403);
     }
     // Validación por proveedor de la región elegida (no por DEPLOY_MODE).
+    if (isWorkerMode() && (deployProvider === "local" || deployProvider === "gcp")) {
+      return fail("Con el worker en el POCO solo se puede deployar en POCO X3, Moto G3 o Homelab.");
+    }
     if (deployProvider === "hetzner" || deployProvider === "oracle") {
       if (process.env.DEPLOY_MODE !== "demo") {
         return fail("Hetzner/Oracle todavía no están habilitados (próximamente en producción). Elegí Homelab, GCP o Docker local.");
@@ -105,7 +109,7 @@ export async function POST(req: Request) {
         name,
         harness: harness.id,
         planTier: harness.tier,
-        status: deployProvider === "gcp" || deployProvider === "homelab" ? "provisioning" : "queued",
+        status: deployProvider === "gcp" || deployProvider === "homelab" ? (isWorkerMode() ? "queued" : "provisioning") : "queued",
         deployStartedAt: new Date(),
         deployStep: 0,
         modelProvider: provider.id,
@@ -243,7 +247,18 @@ export async function POST(req: Request) {
                 : `Modo homelab: deploy real por SSH (${region.label}, imagen ${harness.image}:${agent.imageTag}).`,
         },
       });
-      void launchHomelabDeploy(agent.id);
+      if (isWorkerMode()) {
+        await enqueueJob("deploy", agent.id);
+        await prisma.agentEvent.create({
+          data: {
+            agentId: agent.id,
+            level: "info",
+            message: "Trabajo encolado en Turso para el worker del POCO (polling)…",
+          },
+        });
+      } else {
+        void launchHomelabDeploy(agent.id);
+      }
       return ok({ agent }, 201);
     }
 

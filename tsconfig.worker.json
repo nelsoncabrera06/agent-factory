@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "outDir": ".worker-dist",
+    "rootDir": ".",
+    "noEmit": false,
+    "incremental": false,
+    "isolatedModules": false,
+    "jsx": "preserve",
+    "types": ["node"],
+    "plugins": []
+  },
+  "include": ["worker/**/*.ts", "src/lib/**/*.ts"],
+  "exclude": ["node_modules", ".next", ".next-test", ".worker-dist", "src/components", "src/app"]
+}

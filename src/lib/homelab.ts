@@ -1,4 +1,3 @@
-import "server-only";
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -71,7 +70,7 @@ export async function runSsh(
   timeoutMs = 60_000
 ): Promise<{ ok: boolean; stdout: string; stderr: string; error?: string }> {
   try {
-    const { stdout, stderr } = await execFileAsync("/usr/bin/ssh", sshArgs(remoteCmd), {
+    const { stdout, stderr } = await execFileAsync(process.env.SSH_BIN || "ssh", sshArgs(remoteCmd), {
       timeout: timeoutMs,
       maxBuffer: 8 * 1024 * 1024,
     });

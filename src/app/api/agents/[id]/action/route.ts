@@ -6,6 +6,7 @@ import { DEPLOY_STEPS, REGIONS, type HarnessId } from "@/lib/catalog";
 import { deployLocalAgent, stopLocalAgent } from "@/lib/local-docker";
 import { gcpContainerAction } from "@/lib/gcp-provisioner";
 import { homelabContainerAction } from "@/lib/homelab";
+import { enqueueJob, isWorkerMode } from "@/lib/jobs";
 
 interface Ctx {
   params: Promise<{ id: string }>;
@@ -63,6 +64,33 @@ export async function POST(req: Request, ctx: Ctx) {
       const isMoto = agent.region === "homelab-moto";
       const isTermux = agent.region === "homelab-termux";
       const place = isMoto ? "el Moto G3" : isTermux ? "el POCO X3 (Termux)" : "el homelab";
+      if (isWorkerMode()) {
+        if (action === "stop") {
+          if (agent.status !== "running") return fail("El agente no está corriendo");
+          await enqueueJob("action", id, { action });
+          await prisma.agentEvent.create({
+            data: { agentId: id, level: "info", message: `Detención encolada para el worker (${place})…` },
+          });
+          return ok({ agent });
+        }
+        if (action === "start" || action === "restart") {
+          if (agent.status === "queued" || agent.status === "provisioning") return fail("El agente ya se está desplegando");
+          const updated = await prisma.agent.update({
+            where: { id },
+            data: { status: "queued", deployStep: 0, deployStartedAt: now },
+          });
+          await enqueueJob("action", id, { action });
+          await prisma.agentEvent.create({
+            data: {
+              agentId: id,
+              level: "info",
+              message: `${action === "restart" ? "Reinicio" : "Arranque"} encolado para el worker (${place})…`,
+            },
+          });
+          return ok({ agent: updated });
+        }
+        return fail("Acción inválida");
+      }
       if (action === "stop") {
         if (agent.status !== "running") return fail("El agente no está corriendo");
         const res = await homelabContainerAction(agent, "stop");

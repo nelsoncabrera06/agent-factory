@@ -29,15 +29,17 @@ export function NewAgentWizard({
   localMode = false,
   cloudMode = false,
   homelabMode = false,
+  workerMode = false,
   role = "user",
 }: {
   localMode?: boolean;
   cloudMode?: boolean;
   homelabMode?: boolean;
+  workerMode?: boolean;
   role?: string;
 }) {
   const router = useRouter();
-  const demoMode = !localMode && !cloudMode && !homelabMode;
+  const demoMode = !localMode && !cloudMode && !homelabMode && !workerMode;
   const remoteMode = !demoMode;
   const isAdmin = role === "admin";
   const isDemoUser = role === "demo";
@@ -61,7 +63,15 @@ export function NewAgentWizard({
   const [channel, setChannel] = useState<ChannelId>("telegram");
   const [channelToken, setChannelToken] = useState("");
   const [region, setRegion] = useState(
-    localMode ? LOCAL_REGION_ID : homelabMode ? "homelab" : cloudMode ? "gcp-us-central1" : "hetzner-fsn1"
+    workerMode
+      ? HOMELAB_TERMUX_REGION_ID
+      : localMode
+        ? LOCAL_REGION_ID
+        : homelabMode
+          ? "homelab"
+          : cloudMode
+            ? "gcp-us-central1"
+            : "hetzner-fsn1"
   );
   const [opencodeEnabled, setOpencodeEnabled] = useState(true);
   const [webLauncher, setWebLauncher] = useState(true);
@@ -74,8 +84,9 @@ export function NewAgentWizard({
   const channelDef = CHANNEL_LIST.find((c) => c.id === channel)!;
   // Todas las regiones visibles: las ya probadas (local, homelab, GCP) se pueden elegir
   // siempre; Hetzner/Oracle quedan grises (próximamente) salvo en modo demo simulado.
-  const regionOptions = REGIONS;
+  const regionOptions = workerMode ? REGIONS.filter((r) => r.provider === "homelab") : REGIONS;
   const regionEnabled = (r: (typeof REGIONS)[number]) => {
+    if (workerMode) return r.provider === "homelab" && isAdmin;
     if (r.provider === "local" || r.provider === "homelab" || r.provider === "gcp") return isAdmin;
     return demoMode; // Hetzner/Oracle: próximamente (salvo demo simulado)
   };

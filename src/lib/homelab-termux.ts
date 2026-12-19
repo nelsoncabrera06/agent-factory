@@ -1,4 +1,3 @@
-import "server-only";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -79,8 +78,10 @@ export async function runTermuxSsh(
   remoteCmd: string,
   timeoutMs = 60_000
 ): Promise<{ ok: boolean; stdout: string; stderr: string; error?: string }> {
+  // Worker corriendo en el propio POCO (Termux): ejecuta local en vez de SSH a sí mismo.
+  const isLocal = process.env.TERMUX_LOCAL === "1";
   try {
-    const { stdout, stderr } = await execFileAsync("/usr/bin/ssh", sshArgs(remoteCmd), {
+    const { stdout, stderr } = await execFileAsync(isLocal ? "sh" : process.env.SSH_BIN || "ssh", isLocal ? ["-c", remoteCmd] : sshArgs(remoteCmd), {
       timeout: timeoutMs,
       maxBuffer: 8 * 1024 * 1024,
     });
@@ -89,8 +90,8 @@ export async function runTermuxSsh(
     const err = e as { stdout?: string; stderr?: string; message?: string; code?: string | number };
     const detail =
       [err.stderr, err.stdout].filter(Boolean).join("\n").trim() ||
-      (err.code === "ENOENT" ? "No se encontró el binario ssh" : err.message) ||
-      "Error ejecutando ssh";
+      (err.code === "ENOENT" ? `No se encontró el binario ${isLocal ? "sh" : "ssh"}` : err.message) ||
+      "Error ejecutando comando";
     return { ok: false, stdout: String(err.stdout ?? ""), stderr: String(err.stderr ?? ""), error: detail.slice(-1500) };
   }
 }
@@ -900,7 +901,13 @@ export async function launchTermuxDeploy(agentId: string): Promise<void> {
     await prisma.agent.update({ where: { id: agentId }, data: { status: "provisioning", deployStep: 0 } });
     const dir = termuxAgentDir(agent);
     const harness = HARNESSES[agent.harness as HarnessId];
-    await addEvent(agentId, "info", `Modo Termux: conectando por SSH a ${termuxHost()} y preparando ${dir}/ (Android sin root, sin Docker)`);
+    await addEvent(
+      agentId,
+      "info",
+      process.env.TERMUX_LOCAL === "1"
+        ? `Modo Termux (worker local): preparando ${dir}/ (Android sin root, sin Docker)`
+        : `Modo Termux: conectando por SSH a ${termuxHost()} y preparando ${dir}/ (Android sin root, sin Docker)`
+    );
 
     if (!harness || !["hermes", "zeroclaw", "picoclaw", "openclaw"].includes(agent.harness)) {
       await prisma.agent.update({ where: { id: agentId }, data: { status: "failed" } });
