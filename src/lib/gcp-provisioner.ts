@@ -18,7 +18,14 @@ export function isGcpMode(): boolean {
 }
 
 export function gcpSupportedHarness(harness: string): boolean {
-  return harness === "picoclaw" || harness === "zeroclaw" || harness === "openclaw";
+  return harness === "picoclaw" || harness === "zeroclaw" || harness === "openclaw" || harness === "hermes";
+}
+
+/** Tamaño de VM GCP según harness. Solo e2-micro es Always Free; OpenClaw/Hermes son pagas. */
+export function gcpMachineType(harness: string): string {
+  if (harness === "hermes") return "e2-standard-2"; // 2 vCPU · 8 GB RAM
+  if (harness === "openclaw") return "e2-medium"; // 2 vCPU · 4 GB RAM
+  return "e2-micro"; // 1 GB compartida · Always Free (Pico/ZeroClaw)
 }
 
 function terraformBin(): string {
@@ -126,13 +133,14 @@ function buildTfvars(agent: Agent, region: string, zone: string, image: string, 
   const pubJson = JSON.stringify(sshPublicKey);
   const userJson = JSON.stringify(sshUser);
   const cidrJson = JSON.stringify(cidr);
+  const machineType = gcpMachineType(agent.harness);
   return `project_id = ${projectJson}
 region = ${JSON.stringify(region)}
 zone = ${JSON.stringify(zone)}
 agent_id = ${JSON.stringify(agent.id)}
 harness = ${JSON.stringify(agent.harness)}
 image = ${imageJson}
-machine_type = "e2-micro"
+machine_type = ${JSON.stringify(machineType)}
 disk_size_gb = 30
 ssh_user = ${userJson}
 ssh_public_key = ${pubJson}
@@ -224,7 +232,7 @@ export async function launchGcpDeploy(agentId: string): Promise<void> {
       return;
     }
     const { dir, image } = prepared;
-    await addEvent(agentId, "info", `Ejecutando terraform init/apply (VM e2-micro · imagen ${image})`);
+    await addEvent(agentId, "info", `Ejecutando terraform init/apply (VM ${gcpMachineType(agent.harness)} · imagen ${image})`);
 
     const init = await runCmd(terraformBin(), ["init", "-input=false", "-no-color"], { cwd: dir, timeoutMs: 180_000 });
     if (!init.ok) {
@@ -255,7 +263,8 @@ export async function launchGcpDeploy(agentId: string): Promise<void> {
     await addEvent(agentId, "info", `VM creada en GCP (IP pública ${ip}). Esperando SSH y arranque del contenedor (instala Docker y baja la imagen en el primer boot)…`);
 
     const container = containerName(agent);
-    const healthy = await waitContainerHealthy(ip, container, 35 * 60_000, async () => {
+    const healthyTimeout = agent.harness === "hermes" ? 45 * 60_000 : 35 * 60_000;
+    const healthy = await waitContainerHealthy(ip, container, healthyTimeout, async () => {
       await addEvent(agentId, "info", "SSH accesible. Instalando Docker y levantando contenedor en la VM…");
     });
 
@@ -316,7 +325,7 @@ export async function launchGcpDeploy(agentId: string): Promise<void> {
     await addEvent(
       agentId,
       "success",
-      `Agente "${agent.name}" online en GCP (e2-micro, ${agent.region}) · IP ${ip} · SSH: ssh ubuntu@${ip} · contenedor ${container} healthy · volumen /data persistente.`
+      `Agente "${agent.name}" online en GCP (${gcpMachineType(agent.harness)}, ${agent.region}) · IP ${ip} · SSH: ssh ubuntu@${ip} · contenedor ${container} healthy · volumen /data persistente.`
     );
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

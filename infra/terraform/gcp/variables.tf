@@ -35,7 +35,7 @@ variable "image" {
 variable "machine_type" {
   type        = string
   default     = "e2-micro"
-  description = "e2-micro es la única Always Free (no cambiar sin querer pagar)"
+  description = "e2-micro (Always Free, Pico/ZeroClaw) | e2-medium (OpenClaw, 4 GB) | e2-standard-2 (Hermes, 8 GB). Lo setea el provisioner según harness."
 }
 
 variable "disk_size_gb" {

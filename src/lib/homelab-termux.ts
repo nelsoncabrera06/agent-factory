@@ -1,5 +1,6 @@
 import "server-only";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -23,6 +24,7 @@ const PICOCLAW_ARM64_SHA256 = "e78ab0de05d000698ff8b32458e71cb3134e52e9eaf540e33
 const OPENCLAW_VERSION = "2026.12.14";
 const TERMUX_ZEROCLAW_PORT = 42617;
 const TERMUX_PICOCLAW_PORT = 18790;
+const TERMUX_PICOCLAW_WEB_PORT = 18800;
 const TERMUX_OPENCLAW_PORT = 18789;
 
 /**
@@ -486,13 +488,19 @@ exec termux-chroot sh "$BASE/entrypoint.sh" gateway "$@"
         content: `#!/bin/sh
 set -eu
 BASE="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
-if [ -f "$BASE/agent.pid" ] && kill -0 "$(cat "$BASE/agent.pid")" 2>/dev/null; then
-  exit 0
-fi
-rm -f "$BASE/agent.pid"
+CACHE="$(CDPATH= cd -- "$BASE/.." && pwd)/_cache"
 if command -v termux-wake-lock >/dev/null 2>&1; then termux-wake-lock >/dev/null 2>&1 || true; fi
-nohup sh "$BASE/run.sh" gateway > "$BASE/agent.log" 2>&1 < /dev/null &
-echo $! > "$BASE/agent.pid"
+if [ ! -f "$BASE/agent.pid" ] || ! kill -0 "$(cat "$BASE/agent.pid")" 2>/dev/null; then
+  rm -f "$BASE/agent.pid"
+  nohup sh "$BASE/run.sh" > "$BASE/agent.log" 2>&1 < /dev/null &
+  echo $! > "$BASE/agent.pid"
+fi
+if [ ! -f "$BASE/launcher.pid" ] || ! kill -0 "$(cat "$BASE/launcher.pid")" 2>/dev/null; then
+  rm -f "$BASE/launcher.pid"
+  mkdir -p "$BASE/data"
+  nohup env HOME="$BASE/data" PICOCLAW_HOME="$BASE/data" PICOCLAW_CONFIG="$BASE/data/config.json" PATH="$CACHE/picoclaw:$PATH" termux-chroot "$CACHE/picoclaw/picoclaw-launcher" -console -no-browser -host 127.0.0.1 -port ${TERMUX_PICOCLAW_WEB_PORT} "$BASE/data/config.json" > "$BASE/launcher.log" 2>&1 < /dev/null &
+  echo $! > "$BASE/launcher.pid"
+fi
 `,
       },
       "stop.sh": {
@@ -500,7 +508,7 @@ echo $! > "$BASE/agent.pid"
         content: `#!/bin/sh
 set -eu
 BASE="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
-for NAME in tunnel agent; do
+for NAME in tunnel launcher agent; do
   PIDFILE="$BASE/$NAME.pid"
   if [ -f "$PIDFILE" ]; then
     PID="$(cat "$PIDFILE")"
@@ -737,16 +745,43 @@ async function waitHttpHealthy(url: string, timeoutMs = 180_000): Promise<boolea
   return false;
 }
 
+/** Token estable del canal Pico de PicoClaw (lo usa el launcher web para el chat). */
+function picoclawPicoToken(agent: Pick<Agent, "id">): string {
+  return createHash("sha256")
+    .update(`picoclaw-pico:${agent.id}:${process.env.APP_SECRET ?? ""}`)
+    .digest("hex")
+    .slice(0, 32);
+}
+
+/** Agrega el canal "pico" al config.json que genera el entrypoint de PicoClaw (sin él el launcher no puede chat). */
+function patchPicoclawEntrypoint(src: string, agent: Pick<Agent, "id">): string {
+  const token = picoclawPicoToken(agent);
+  let out = src;
+  const picoLine = `PICO_JSON='"pico": {"enabled": true, "type": "pico", "settings": {"token": "'"${token}"'"}}'\n`;
+  out = out.replace('CHANNEL_JSON=""\n', picoLine + 'CHANNEL_JSON=""\n');
+  out = out.replace(
+    '\\"settings\\": {\\"token\\": \\"$(json_escape "$TELEGRAM_BOT_TOKEN")\\"}}}',
+    '\\"settings\\": {\\"token\\": \\"$(json_escape "$TELEGRAM_BOT_TOKEN")\\"}}, ${PICO_JSON}}'
+  );
+  out = out.replace(
+    'fi\n\nAPI_BASE_JSON=""',
+    'fi\nif [ -z "$CHANNEL_JSON" ]; then\n  CHANNEL_JSON=", \\"channel_list\\": {${PICO_JSON}}"\nfi\n\nAPI_BASE_JSON=""'
+  );
+  return out;
+}
+
 async function launchNativeDeploy(agent: Agent, dir: string): Promise<void> {
   const agentId = agent.id;
   const harnessId = agent.harness as "zeroclaw" | "picoclaw" | "openclaw";
   const harness = HARNESSES[harnessId];
   const port =
     harnessId === "zeroclaw" ? TERMUX_ZEROCLAW_PORT : harnessId === "picoclaw" ? TERMUX_PICOCLAW_PORT : TERMUX_OPENCLAW_PORT;
+  const webPort = harnessId === "picoclaw" ? TERMUX_PICOCLAW_WEB_PORT : port;
 
   const bundle = generateAgentConfig({ ...agent, opencodeEnabled: false });
-  const entrypoint = await readFile(path.resolve(process.cwd(), `infra/docker/${harnessId}/entrypoint.sh`), "utf8");
-  const scripts = buildNativeScripts(harnessId, port);
+  const entrypointRaw = await readFile(path.resolve(process.cwd(), `infra/docker/${harnessId}/entrypoint.sh`), "utf8");
+  const entrypoint = harnessId === "picoclaw" ? patchPicoclawEntrypoint(entrypointRaw, agent) : entrypointRaw;
+  const scripts = buildNativeScripts(harnessId, webPort);
 
   await writeRemoteFile(dir, ".env", bundle.envFile + "\n", "600");
   await writeRemoteFile(dir, "af-env.sh", toShellEnv(bundle.envFile), "600");

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Factory — Matriz de pruebas por infra y harness</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif; background:#0b0d12; color:#e5e7eb; margin:0; padding:32px; }
+  h1 { font-size:20px; margin:0 0 6px; }
+  p { color:#9ca3af; font-size:13px; margin:0 0 20px; }
+  .wrap { overflow-x:auto; border:1px solid #232733; border-radius:12px; }
+  table { border-collapse:collapse; width:100%; min-width:1050px; font-size:13px; }
+  th, td { padding:10px 12px; border-bottom:1px solid #1c202a; text-align:left; vertical-align:top; }
+  th { background:#12151d; color:#cbd5e1; font-size:11px; text-transform:uppercase; letter-spacing:.06em; position:sticky; top:0; }
+  td:first-child { font-weight:600; color:#fff; }
+  .ok { color:#34d399; font-weight:600; }
+  .fail { color:#f87171; font-weight:600; }
+  .no { color:#6b7280; }
+  .pend { color:#fbbf24; font-weight:600; }
+  .note { color:#9ca3af; font-size:12px; max-width:360px; }
+  tr:hover td { background:#11141c; }
+  .legend { display:flex; gap:16px; margin:0 0 14px; font-size:12px; color:#9ca3af; }
+</style>
+</head>
+<body>
+  <h1>Agent Factory — Matriz de pruebas por infraestructura y harness</h1>
+  <p>Estado al 19-dic-2026 · 4 harnesses × 5 infraestructuras probadas (+ Oracle y Hetzner pendientes)</p>
+  <div class="legend">
+    <span><span class="ok">Probado OK</span></span>
+    <span><span class="fail">Falló / no aguanta</span></span>
+    <span><span class="pend">Pendiente / no probado</span></span>
+    <span><span class="no">No habilitado / descartado</span></span>
+  </div>
+  <div class="wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Infra</th><th>Entorno</th><th>Hardware</th><th>SO / Runtime</th>
+        <th>Hermes</th><th>ZeroClaw</th><th>OpenClaw</th><th>PicoClaw</th><th>Notas</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Docker local (Mac dev)</td><td>Local · Docker Compose</td><td>Mac de desarrollo</td><td>macOS + Docker</td>
+        <td class="no">No habilitado</td><td class="ok">Probado OK</td><td class="ok">Probado OK</td><td class="ok">Probado OK</td>
+        <td class="note">Hermes no está habilitado en local-docker (solo Homelab/GCP/Termux).</td>
+      </tr>
+      <tr>
+        <td>Laptop Arch Linux</td><td>Local · homelab SSH + Docker</td><td>8 GB RAM</td><td>Arch Linux + Docker Compose</td>
+        <td class="ok">Probado OK</td><td class="ok">Probado OK</td><td class="ok">Probado OK</td><td class="ok">Probado OK</td>
+        <td class="note">Hermes ~5 GB RAM (arranque lento 40-60s); OpenClaw ~1 GB RSS; webchat por túnel Cloudflare.</td>
+      </tr>
+      <tr>
+        <td>POCO X3 NFC (pepe)</td><td>Local · Termux SSH (sin root)</td><td>6 GB RAM · Snapdragon 732G</td><td>Android 12 + Termux</td>
+        <td class="ok">Probado OK</td><td class="ok">Probado OK</td><td class="ok">Probado OK</td><td class="ok">Probado OK</td>
+        <td class="note">Hermes APT oficial (Telegram/CLI); ZeroClaw webchat+Telegram (sin pairing por hardlink Android); OpenClaw ~1 GB RSS, npm 671 MB; PicoClaw launcher+Telegram con canal pico; sin contenedores → un agente por harness a la vez (puertos fijos).</td>
+      </tr>
+      <tr>
+        <td>Moto G3</td><td>Local · Linux nativo SSH (sin Docker)</td><td>1 GB RAM</td><td>postmarketOS / Linux nativo aarch64</td>
+        <td class="no">No (RAM insuficiente)</td><td class="ok">Probado OK</td><td class="no">No (RAM insuficiente)</td><td class="pend">No probado (pendiente)</td>
+        <td class="note">ZeroClaw binario estático + cloudflared + webchat/pairing; falta servicio al boot y PicoClaw.</td>
+      </tr>
+      <tr>
+        <td>GCP e2-micro</td><td>Cloud · Terraform + Docker</td><td>1 GB RAM · 30 GB disco (Always Free)</td><td>Ubuntu + Docker</td>
+        <td class="pend">No probado</td><td class="ok">Probado OK</td><td class="fail">Falló (no aguanta 1 GB)</td><td class="ok">Probado OK</td>
+        <td class="note">ZeroClaw webchat+pairing+túnel; PicoClaw probado; OpenClaw load 15/thrashing/timeout con swap 2 GB; IPv4 puede facturarse ~US$3,65/mes.</td>
+      </tr>
+      <tr>
+        <td>Hetzner (Alemania)</td><td>Cloud · VPS producción (Terraform)</td><td>VM cax11 (~€4/mes) · 2 vCPU ARM · 4 GB RAM · 40 GB</td><td>Linux + Docker</td>
+        <td class="pend">No probado</td><td class="pend">No probado</td><td class="pend">No probado</td><td class="pend">No probado</td>
+        <td class="note">Destino de producción cuando todo ande bien; Terraform/workflow listos pero nunca aplicado (Hetzner/Oracle aún en próximamente).</td>
+      </tr>
+      <tr>
+        <td>Oracle Always Free (ARM)</td><td>Cloud · Terraform</td><td>Hasta 4 OCPU / 24 GB (teórico)</td><td>Ubuntu ARM</td>
+        <td class="pend">No probado</td><td class="pend">No probado</td><td class="pend">No probado</td><td class="pend">No probado</td>
+        <td class="note">Bloqueado por rechazo de tarjetas virtuales/prepagas.</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</body>
+</html>

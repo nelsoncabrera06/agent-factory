@@ -4,7 +4,7 @@ import { hintSecret, encryptSecret } from "@/lib/crypto";
 import { CHANNELS, DEPLOY_STEPS, GCP_DEFAULT_REGION_ID, HARNESSES, HOMELAB_REGION_ID, LOCAL_REGION_ID, PROVIDERS, REGIONS, SUPPORTED_PROVIDER_IDS, healthPortFor, type ChannelId, type HarnessId } from "@/lib/catalog";
 import { syncAgents } from "@/lib/provisioner";
 import { allocateLocalPort, containerName, deployLocalAgent, getZeroClawPairingCode, isLocalDockerMode, localImageFor, localImageForAgent } from "@/lib/local-docker";
-import { gcpSupportedHarness, isGcpMode, launchGcpDeploy } from "@/lib/gcp-provisioner";
+import { gcpMachineType, gcpSupportedHarness, isGcpMode, launchGcpDeploy } from "@/lib/gcp-provisioner";
 import { homelabImageTag, homelabSupportedHarness, isHomelabMode, launchHomelabDeploy } from "@/lib/homelab";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 import { canUseProvider } from "@/lib/roles";
@@ -70,7 +70,7 @@ export async function POST(req: Request) {
     } else if (deployProvider === "local" && !localImageFor(harness.id)) {
       return fail(`En Docker local no hay imagen para ${harness.name}. Elegí PicoClaw, ZeroClaw u OpenClaw.`);
     } else if (deployProvider === "gcp" && !gcpSupportedHarness(harness.id)) {
-      return fail("En GCP (e2-micro, 1 GB RAM) están soportados PicoClaw, ZeroClaw y OpenClaw.");
+      return fail("En GCP están soportados PicoClaw/ZeroClaw (e2-micro), OpenClaw (e2-medium 4 GB) y Hermes (e2-standard-2 8 GB).");
     } else if (deployProvider === "homelab" && !homelabSupportedHarness(harness.id, region.id)) {
       return fail(
         region.id === "homelab-moto"
@@ -222,7 +222,7 @@ export async function POST(req: Request) {
         data: {
           agentId: agent.id,
           level: "info",
-          message: `Modo GCP: deploy real en VM e2-micro (${region.label}, imagen ${harness.image}:${agent.imageTag}).`,
+          message: `Modo GCP: deploy real en VM ${gcpMachineType(harness.id)} (${region.label}, imagen ${harness.image}:${agent.imageTag}).`,
         },
       });
       void launchGcpDeploy(agent.id);

@@ -88,7 +88,7 @@ export function NewAgentWizard({
     if (provider === "homelab") {
       return harnessId === "picoclaw" || harnessId === "zeroclaw" || harnessId === "openclaw" || harnessId === "hermes";
     }
-    if (provider === "gcp") return harnessId === "picoclaw" || harnessId === "zeroclaw" || harnessId === "openclaw";
+    if (provider === "gcp") return harnessId === "picoclaw" || harnessId === "zeroclaw" || harnessId === "openclaw" || harnessId === "hermes";
     return demoMode;
   };
   const regionDef = (REGIONS.find((r) => r.id === region) ?? regionOptions[0])!;
@@ -293,7 +293,7 @@ export function NewAgentWizard({
             )}
             {regionDef.provider === "gcp" && (
               <p className="mt-3 rounded-lg border border-violet-500/25 bg-violet-500/[0.08] px-3 py-2 text-xs text-violet-200/90">
-                GCP activo: deploy real en una VM <span className="font-mono">e2-micro</span> (Always Free) con Terraform + Docker. PicoClaw, ZeroClaw y OpenClaw (OpenClaw entra muy justo en 1 GB; tarda unos minutos).
+                GCP activo: deploy real con Terraform + Docker. PicoClaw/ZeroClaw en <span className="font-mono">e2-micro</span> (1 GB, Always Free); OpenClaw en <span className="font-mono">e2-medium</span> (4 GB, pago); Hermes en <span className="font-mono">e2-standard-2</span> (8 GB, pago).
               </p>
             )}
             {(regionDef.provider === "hetzner" || regionDef.provider === "oracle") && (
@@ -633,7 +633,11 @@ export function NewAgentWizard({
                     : regionDef.provider === "local"
                       ? "Docker en esta máquina: contenedor real, sin costo ni VPS. El deploy queda en .af-deploy/ local."
                       : regionDef.provider === "gcp"
-                        ? "GCP e2-micro Always Free (30 GB disco standard). Ojo: la IPv4 pública puede facturarse ~US$3,6/mes; tené alerta de presupuesto."
+                        ? harness === "hermes"
+                          ? "GCP e2-standard-2 (2 vCPU · 8 GB RAM) para Hermes: NO es Always Free (costo mensual alto) + IPv4 pública puede facturarse. Usar solo con cliente pago / presupuesto."
+                          : harness === "openclaw"
+                            ? "GCP e2-medium (2 vCPU · 4 GB RAM) para OpenClaw: NO es Always Free (costo mensual) + IPv4 pública puede facturarse. Usar solo con cliente pago / presupuesto."
+                            : "GCP e2-micro Always Free (30 GB disco standard) para PicoClaw/ZeroClaw. Ojo: la IPv4 pública puede facturarse ~US$3,6/mes; tené alerta de presupuesto."
                         : regionDef.provider === "homelab"
                           ? regionDef.id === HOMELAB_MOTO_REGION_ID
                             ? "Moto G3 (postmarketOS, 1 GB RAM): deploy nativo por SSH sin Docker, solo ZeroClaw. Web UI por túnel Cloudflare."

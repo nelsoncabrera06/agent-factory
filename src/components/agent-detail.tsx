@@ -36,6 +36,7 @@ export interface AgentDetailData {
   publicIp: string | null;
   webUrl: string | null;
   pairingCode: string | null;
+  deployStep?: number;
   notes: string | null;
   apiKeyHint: string | null;
   deployStartedAt: string;
@@ -113,7 +114,32 @@ export function AgentDetail({
     agent.status === "running" || agent.status === "stopped"
       ? 100
       : Math.min(97, Math.max(3, Math.round((elapsed / (steps.length * STEP_MS)) * 100)));
-  const completedSteps = agent.status === "running" || agent.status === "stopped" ? steps.length : Math.max(0, Math.min(steps.length - 1, Math.floor(elapsed / STEP_MS)));
+  const isTermux = region?.id === "homelab-termux";
+  const nativeTermuxSteps =
+    agent.harness === "hermes"
+      ? [
+          "Conectando por SSH y preparando carpeta en Termux",
+          "Generando configuración aislada (config.yaml / .env / scripts)",
+          "Instalando/verificando Hermes Agent (APT oficial)",
+          "Arrancando gateway en background y esperando proceso",
+          "Verificando respuesta real del modelo",
+          "Agente online y listo",
+        ]
+      : [
+          "Conectando por SSH y preparando carpeta en Termux",
+          "Generando configuración aislada (.env / entrypoint / scripts)",
+          "Instalando/verificando runtime del harness",
+          "Arrancando gateway nativo en background",
+          "Healthcheck /health OK",
+          "Levantando túnel Cloudflare y verificando la Web UI",
+        ];
+  const displaySteps = isTermux ? nativeTermuxSteps : steps;
+  const completedSteps =
+    agent.status === "running" || agent.status === "stopped"
+      ? displaySteps.length
+      : isTermux
+        ? Math.max(0, Math.min(displaySteps.length, agent.deployStep ?? 0))
+        : Math.max(0, Math.min(steps.length - 1, Math.floor(elapsed / STEP_MS)));
   const lastEvent = events.length > 0 ? events[events.length - 1] : null;
 
   const refresh = useCallback(async () => {
@@ -456,9 +482,9 @@ export function AgentDetail({
               <span className="font-medium text-violet-200">Paso actual:</span> {lastEvent.message.split("\n")[0]}
             </p>
           )}
-          {!isNativeSsh && (
+          {(!isNativeSsh || isTermux) && (
           <ol className="mt-5 space-y-2.5">
-            {steps.map((s, i) => {
+            {displaySteps.map((s, i) => {
               const done = i < completedSteps || agent.status === "running";
               const current = i === completedSteps && agent.status !== "running";
               const label = s.replace("{image}", `${harness.image}:${agent.imageTag}`);
