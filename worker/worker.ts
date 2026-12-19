@@ -6,7 +6,7 @@ import { claimNextJob, finishJob, resetStaleJobs } from "../src/lib/jobs";
 import { homelabContainerAction, homelabDestroyAgent, launchHomelabDeploy } from "../src/lib/homelab";
 import { DEPLOY_STEPS, HOMELAB_MOTO_REGION_ID, HOMELAB_TERMUX_REGION_ID, REGIONS, type HarnessId } from "../src/lib/catalog";
 
-const POLL_MS = Number(process.env.WORKER_POLL_MS || 3000);
+const POLL_MS = Number(process.env.WORKER_POLL_MS || 15000);
 
 function log(msg: string) {
   console.log(`[worker ${new Date().toISOString()}] ${msg}`);

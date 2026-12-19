@@ -2,7 +2,7 @@
 
 Proceso Node que corre 24/7 en el POCO y ejecuta los deploys reales pedidos desde el panel en Vercel.
 El panel (Vercel, `DEPLOY_MODE=worker`) crea el `Agent` y encola un `Job` en Turso; el worker hace
-polling cada 3 s, ejecuta el deploy/acción/destroy y escribe estado y eventos en la DB.
+polling cada 15 s (`WORKER_POLL_MS` para cambiarlo), ejecuta el deploy/acción/destroy y escribe estado y eventos en la DB.
 
 ## Qué hace
 
