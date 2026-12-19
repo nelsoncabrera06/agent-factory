@@ -73,11 +73,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           <>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-400">Nombre</label>
-              <input className="input" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Nelson Cabrera" autoComplete="name" required />
+              <input className="input" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Juan Pérez" autoComplete="name" required />
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-400">Empresa <span className="text-zinc-600">(opcional)</span></label>
-              <input className="input" value={form.company} onChange={(e) => set("company", e.target.value)} placeholder="Mi PyME SRL" autoComplete="organization" />
+              <input className="input" value={form.company} onChange={(e) => set("company", e.target.value)} placeholder="Mi Empresa SRL" autoComplete="organization" />
             </div>
           </>
         )}

@@ -239,3 +239,8 @@ Decisiones (brainstorming con ChatGPT):
   - **Túnel Cloudflare named con dominio propio** por agente/nodo (reemplazar `trycloudflare` temporal); por ahora se deja el provisorio.
   - **Billing real** (próximo hito antes de salir a buscar clientes).
   - Worker autostart al reiniciar el POCO (`termux-services`/boot script); aprobación de navegadores OpenClaw en modo worker (hoy deshabilitada); limpieza del POCO (sesión aparte).
+
+### Seguridad — deploy público a hardware de casa (anotado dic-2026, a pensar antes de abrir a clientes)
+
+- Hoy las regiones POCO/Moto/Homelab/GCP/local son **solo admin** (`canUseProvider` → 403 para `user`); un usuario común no puede desplegar a nada. Mantener ese gating hasta tener billing/cuotas/auditoría.
+- Riesgos a revisar: cuenta admin (2FA Google, `ADMIN_EMAILS` mínimo, sesiones revocables); worker confía en `Job` de Turso (quien tenga token de DB puede encolar → validar payload/región/rol, rotar token); mismo usuario Unix en POCO (agentes + worker comparten `u0_a252`: un agente comprometido puede leer `.env` con token Turso/`APP_SECRET` y `~/.ssh/pmos_moto` → pivote a DB/Moto; sandbox/allowlist Telegram/keys SSH con `from=`/`command=`/no keys al laptop); acceso a LAN desde agentes (`192.168.0.x`, firewall/segmentación); rate limiting en `/api/agents` y jobs; logs/auditoría del worker.
