@@ -10,6 +10,7 @@ import {
   HARNESS_LIST,
   HOMELAB_MOTO_REGION_ID,
   HOMELAB_TERMUX_REGION_ID,
+  GCP_HARNESS_MACHINE,
   LOCAL_REGION_ID,
   MORE_PROVIDERS,
   PLANS,
@@ -614,7 +615,7 @@ export function NewAgentWizard({
                     const enabled = regionEnabled(r);
                     return (
                       <option key={r.id} value={r.id} disabled={!enabled}>
-                        {r.label} — {r.note}
+                        {r.label}{r.note ? ` — ${r.note}` : ""}
                         {enabled
                           ? ""
                           : r.provider === "local" || r.provider === "homelab" || r.provider === "gcp"
@@ -693,7 +694,14 @@ export function NewAgentWizard({
                 <Row k="Modelo" v={effectiveModel} />
                 <Row k="Canal" v={channelDef.name} />
                 <Row k="Región" v={regionDef.label} />
-                <Row k="Recursos" v={`${h.vcpu} vCPU · ${h.memoryMb} MB RAM · ${h.diskGb} GB`} />
+                <Row
+                  k="Recursos"
+                  v={
+                    regionDef.provider === "gcp"
+                      ? `${GCP_HARNESS_MACHINE[h.id].machineType} · ${GCP_HARNESS_MACHINE[h.id].vcpu} vCPU · ${GCP_HARNESS_MACHINE[h.id].memoryMb} MB RAM · ${GCP_HARNESS_MACHINE[h.id].diskGb} GB`
+                      : `${h.vcpu} vCPU · ${h.memoryMb} MB RAM · ${h.diskGb} GB`
+                  }
+                />
                 <Row k="OpenCode" v={opencodeAvailable && opencodeEnabled ? "Incluido" : "No"} />
                 {localMode && (harness === "picoclaw" || harness === "zeroclaw") && (
                   <Row

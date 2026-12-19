@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import type { Agent } from "@prisma/client";
 import { prisma } from "./db";
 import { generateAgentConfig, gatewayTokenFor } from "./config-generator";
-import { DEPLOY_STEPS, GCP_DEFAULT_REGION_ID, GCP_REGION_MAP, HARNESSES, healthPortFor, type HarnessId } from "./catalog";
+import { DEPLOY_STEPS, GCP_DEFAULT_REGION_ID, GCP_HARNESS_MACHINE, GCP_REGION_MAP, HARNESSES, healthPortFor, type HarnessId } from "./catalog";
 import { containerName } from "./local-docker";
 
 const execFileAsync = promisify(execFile);
@@ -23,9 +23,7 @@ export function gcpSupportedHarness(harness: string): boolean {
 
 /** Tamaño de VM GCP según harness. Solo e2-micro es Always Free; OpenClaw/Hermes son pagas. */
 export function gcpMachineType(harness: string): string {
-  if (harness === "hermes") return "e2-standard-2"; // 2 vCPU · 8 GB RAM
-  if (harness === "openclaw") return "e2-medium"; // 2 vCPU · 4 GB RAM
-  return "e2-micro"; // 1 GB compartida · Always Free (Pico/ZeroClaw)
+  return (GCP_HARNESS_MACHINE[harness as HarnessId] ?? GCP_HARNESS_MACHINE.picoclaw).machineType;
 }
 
 function terraformBin(): string {

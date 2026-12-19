@@ -140,6 +140,14 @@ export function healthPortFor(harness: string): number {
   return 18790;
 }
 
+/** VM GCP por harness: solo e2-micro (Pico/ZeroClaw) es Always Free. */
+export const GCP_HARNESS_MACHINE: Record<HarnessId, { machineType: string; vcpu: number; memoryMb: number; diskGb: number }> = {
+  picoclaw: { machineType: "e2-micro", vcpu: 1, memoryMb: 1024, diskGb: 30 },
+  zeroclaw: { machineType: "e2-micro", vcpu: 1, memoryMb: 1024, diskGb: 30 },
+  openclaw: { machineType: "e2-medium", vcpu: 2, memoryMb: 4096, diskGb: 30 },
+  hermes: { machineType: "e2-standard-2", vcpu: 2, memoryMb: 8192, diskGb: 30 },
+};
+
 /** Mapeo región de catálogo → región/zona reales de GCP. */
 export const GCP_REGION_MAP: Record<string, { region: string; zone: string }> = {
   "gcp-us-central1": { region: "us-central1", zone: "us-central1-a" },
@@ -159,9 +167,9 @@ export const REGIONS: RegionDef[] = [
   { id: HOMELAB_REGION_ID, label: "Homelab (laptop Linux · Docker)", provider: "homelab", note: "Testing real en hardware propio · $0" },
   { id: HOMELAB_MOTO_REGION_ID, label: "Moto G3 (postmarketOS · nativo)", provider: "homelab", note: "Mi infra · ZeroClaw sin Docker · $0" },
   { id: HOMELAB_TERMUX_REGION_ID, label: "POCO X3 (Termux · nativo)", provider: "homelab", note: "Mi infra · Android sin root · $0" },
-  { id: "gcp-us-central1", label: "GCP Iowa (us-central1)", provider: "gcp", note: "e2-micro Always Free" },
-  { id: "gcp-us-west1", label: "GCP Oregon (us-west1)", provider: "gcp", note: "e2-micro Always Free" },
-  { id: "gcp-us-east1", label: "GCP South Carolina (us-east1)", provider: "gcp", note: "e2-micro Always Free" },
+  { id: "gcp-us-central1", label: "GCP Iowa (us-central1)", provider: "gcp", note: "" },
+  { id: "gcp-us-west1", label: "GCP Oregon (us-west1)", provider: "gcp", note: "" },
+  { id: "gcp-us-east1", label: "GCP South Carolina (us-east1)", provider: "gcp", note: "" },
   { id: "hetzner-fsn1", label: "Hetzner Falkenstein", provider: "hetzner", note: "Alemania · producción" },
   { id: "hetzner-nbg1", label: "Hetzner Nuremberg", provider: "hetzner", note: "Alemania · producción" },
   { id: "hetzner-hel1", label: "Hetzner Helsinki", provider: "hetzner", note: "Finlandia · producción" },
