@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
     "@libsql/isomorphic-ws",
     "libsql",
   ],
+  // Prisma con engineType "client" (WASM): asegurar que Vercel incluya el .wasm en el bundle serverless
+  outputFileTracingIncludes: {
+    "/*": ["./node_modules/.prisma/client/**/*"],
+  },
 };
 
 export default nextConfig;
