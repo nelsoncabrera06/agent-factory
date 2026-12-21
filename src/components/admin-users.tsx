@@ -148,8 +148,8 @@ export function AdminUsers() {
       </div>
 
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-5" onClick={closeEdit}>
-          <div className="card max-h-[90vh] w-full max-w-md overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-5 backdrop-blur-sm" onClick={closeEdit}>
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#0d0f1a] p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4">
               <p className="font-medium text-zinc-100">{editing.name}</p>
               <p className="text-xs text-zinc-500">{editing.email}</p>
