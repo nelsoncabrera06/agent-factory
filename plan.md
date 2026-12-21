@@ -261,3 +261,18 @@ Implementado en esta sesión:
 - Admin (`/dashboard/admin`): modal por usuario con "Crédito de prueba" (monto, motivo, vence en días, últimos otorgados); API `POST /api/admin/credits` (solo admin, valida montos, bloquea cuenta demo).
 - Wizard: guía "¿No tenés API key?" con 2 pasos y link al proveedor (referido por env si está configurado).
 - Pendiente inmediato: integración Paddle (checkout suscripción por agente + webhook + activar deploy tras pago), gate de suscripción vencida y enforcement de vencimiento de créditos de prueba.
+
+## Sesión 12 — Billing Paddle sandbox completo (dic-2026)
+
+Implementado y probado end-to-end en sandbox:
+- `src/lib/paddle.ts` (API, firma webhook, cancelar suscripción), `POST /api/billing/checkout`, `POST /api/paddle/webhook` (firma `Paddle-Signature`, idempotencia con `PaddleEvent`), `POST /api/billing/subscription/cancel`.
+- Schema: `Subscription`, `PaddleEvent`, `Invoice.externalId` (SQLite local + Turso). `Agent` puede quedar `pending_payment`; webhook `transaction.completed`/`subscription.activated` lo pasa a `queued` y crea factura pagada; `subscription.canceled` detiene el agente. Gate: `start`/`restart` de no-admin exige suscripción activa.
+- UI: wizard redirige a checkout Paddle; detalle de agente muestra "Pago pendiente · Pagar y activar"; billing lista Suscripciones con modal "Editar" (Cancelar al vencer / Cancelar ahora con confirmación) y PaddleLoader (Paddle.js) para abrir overlay `?_ptxn=`; cuenta muestra suscripción real. En sandbox cualquier usuario logueado ve "Probar Lite/Pro/Power" (suscripción sin agente).
+- Aprendizajes: `PADDLE_NOTIFICATION_SECRET` debe ser el completo (`pdl_ntfset_...`, 70 chars). Emails sandbox se redirigen al email de la cuenta Paddle; en live van al pagador. No vincular customer por email de cuenta: Paddle pide el email del pagador en checkout (atribución por `custom_data.userId`).
+- Probado con admin y con `test@nelson.com` (pagador `elincorrectook@gmail.com`): suscripción + factura en Turso y cancelación sincronizada. Pendiente probar agente `pending_payment` → pago → deploy con usuario común (hoy bloqueado: regiones de producción solo-admin).
+
+Próximos pasos:
+1. **Paddle live:** KYC vendedor persona física, website approval (`agenteya.vercel.app`), producto/precios live, API key/client token live, destination live (secret completo), envs en Vercel, default payment link live.
+2. **Legal:** páginas `/terms`, `/privacy`, `/refunds` + contacto y links en footer (Paddle suele pedirlas para aprobar).
+3. **Deploy para usuarios comunes:** habilitar región/provisioner real (GCP multi-tenant o Hetzner).
+4. **Orquestador de infra:** anotado en `agent-plan/todo-orquestador-infra.md` (tabla `Node`, mapeo agentId→nodo/contenedor, capacidad/costos). 1 VM con N contenedores; GCP dedicado por agente pierde plata en Pro/Power a precios actuales.
