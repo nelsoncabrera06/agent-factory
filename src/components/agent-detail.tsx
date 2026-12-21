@@ -7,6 +7,7 @@ import {
   CHANNELS,
   DEPLOY_STEPS,
   HARNESSES,
+  PLANS,
   PROVIDERS,
   REGIONS,
   STEP_MS,
@@ -95,6 +96,7 @@ export function AgentDetail({
     { requestId: string; clientId?: string; platform?: string; remoteIp?: string }[]
   >([]);
   const [approvingDevice, setApprovingDevice] = useState("");
+  const [payBusy, setPayBusy] = useState(false);
 
   useEffect(() => {
     if (agent.pairingCode) setPairingCode(agent.pairingCode);
@@ -153,11 +155,12 @@ export function AgentDetail({
     }
   }, [agent.id, router]);
 
+  const waitPay = agent.status === "pending_payment";
   useEffect(() => {
-    if (!pending) return;
-    const t = setInterval(refresh, 1000);
+    if (!pending && !waitPay) return;
+    const t = setInterval(refresh, pending ? 1000 : 4000);
     return () => clearInterval(t);
-  }, [pending, refresh]);
+  }, [pending, waitPay, refresh]);
 
   // OpenClaw: escanear navegadores esperando aprobación mientras el agente corre.
   useEffect(() => {
@@ -241,6 +244,29 @@ export function AgentDetail({
       await refresh();
     } finally {
       setBusy("");
+    }
+  }
+
+  async function pay() {
+    if (readOnly) return;
+    setError("");
+    setPayBusy(true);
+    try {
+      const res = await fetch("/api/billing/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agentId: agent.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) {
+        setError(data.error ?? "No se pudo iniciar el pago");
+        setPayBusy(false);
+        return;
+      }
+      window.location.href = data.url as string;
+    } catch {
+      setError("No se pudo conectar con el servidor");
+      setPayBusy(false);
     }
   }
 
@@ -366,6 +392,22 @@ export function AgentDetail({
           </div>
         </div>
       </div>
+
+      {agent.status === "pending_payment" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] p-4">
+          <div>
+            <p className="text-sm font-semibold text-amber-200">Pago pendiente</p>
+            <p className="mt-0.5 text-xs text-amber-200/80">
+              {PLANS[agent.planTier as keyof typeof PLANS]?.name ?? agent.planTier} · {formatMoney(agent.monthlyPriceCents)}/mes vía Paddle. El deploy arranca apenas se confirme el pago.
+            </p>
+          </div>
+          {!readOnly && (
+            <button className="btn btn-primary" onClick={pay} disabled={payBusy}>
+              {payBusy ? "Redirigiendo…" : "Pagar y activar"}
+            </button>
+          )}
+        </div>
+      )}
 
       {!readOnly && pendingDevices.length > 0 && (
         <div className="card border-amber-500/30 bg-amber-500/[0.06] p-4">
@@ -525,7 +567,7 @@ export function AgentDetail({
           </dl>
           {agent.notes && <p className="mt-4 rounded-lg border border-white/5 bg-white/[0.02] p-3 text-sm text-zinc-400">{agent.notes}</p>}
 
-          {agent.status !== "queued" && agent.status !== "provisioning" && provider && provider.models.length > 0 && (
+          {agent.status !== "queued" && agent.status !== "provisioning" && agent.status !== "pending_payment" && provider && provider.models.length > 0 && (
             <div className="mt-5 border-t border-white/5 pt-4">
               <label className="mb-1.5 block text-xs font-medium text-zinc-400">Cambiar modelo (en caliente, sin reinstalar)</label>
               <div className="flex flex-wrap gap-2">

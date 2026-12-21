@@ -215,6 +215,11 @@ export function NewAgentWizard({
         setSubmitting(false);
         return;
       }
+      if (data.checkoutUrl) {
+        setSubmitting(false);
+        window.location.href = data.checkoutUrl as string;
+        return;
+      }
       const pairingQuery = data.pairingCode ? `?pairing=${encodeURIComponent(data.pairingCode)}` : "";
       router.push(`/dashboard/agents/${data.agent.id}${pairingQuery}`);
       router.refresh();

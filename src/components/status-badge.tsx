@@ -5,6 +5,7 @@ const STATUS_STYLES: Record<string, { label: string; cls: string; dot: string }>
   stopped: { label: "Detenido", cls: "bg-zinc-500/15 text-zinc-300 border-zinc-500/30", dot: "bg-zinc-400" },
   provisioning: { label: "Desplegando", cls: "bg-amber-500/12 text-amber-300 border-amber-500/30", dot: "bg-amber-400" },
   queued: { label: "En cola", cls: "bg-amber-500/12 text-amber-300 border-amber-500/30", dot: "bg-amber-400" },
+  pending_payment: { label: "Pago pendiente", cls: "bg-amber-500/12 text-amber-300 border-amber-500/30", dot: "bg-amber-400" },
   failed: { label: "Error", cls: "bg-red-500/12 text-red-300 border-red-500/30", dot: "bg-red-400" },
 };
 

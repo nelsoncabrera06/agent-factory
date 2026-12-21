@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { BillingPanel, type InvoiceData, type LedgerData } from "@/components/billing-panel";
+import { BillingPanel, type InvoiceData, type LedgerData, type SubscriptionData } from "@/components/billing-panel";
+import { isAdminRole } from "@/lib/roles";
+import { isPaddleSandbox } from "@/lib/paddle";
 
 export const dynamic = "force-dynamic";
 
@@ -9,9 +11,14 @@ export default async function BillingPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const [invoices, ledger] = await Promise.all([
+  const [invoices, ledger, subscriptions] = await Promise.all([
     prisma.invoice.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" } }),
     prisma.ledgerEntry.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" } }),
+    prisma.subscription.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      include: { agent: { select: { name: true } } },
+    }),
   ]);
 
   const inv: InvoiceData[] = invoices.map((i) => ({
@@ -31,6 +38,16 @@ export default async function BillingPage() {
     createdAt: l.createdAt.toISOString(),
     expiresAt: l.expiresAt ? l.expiresAt.toISOString() : null,
   }));
+  const subs: SubscriptionData[] = subscriptions.map((s) => ({
+    id: s.id,
+    planTier: s.planTier,
+    status: s.status,
+    currentPeriodEnd: s.currentPeriodEnd ? s.currentPeriodEnd.toISOString() : null,
+    cancelAtPeriodEnd: s.cancelAtPeriodEnd,
+    agentName: s.agent?.name ?? null,
+    createdAt: s.createdAt.toISOString(),
+  }));
+  const sandboxTest = isAdminRole(user.role) && isPaddleSandbox();
 
   return (
     <div className="space-y-6">
@@ -38,7 +55,7 @@ export default async function BillingPage() {
         <h1 className="text-2xl font-semibold tracking-tight text-white">Facturación</h1>
         <p className="mt-1 text-sm text-zinc-500">Planes por agente, créditos y facturas. Los tokens del modelo van aparte (BYOK).</p>
       </div>
-      <BillingPanel initialCredits={user.creditsCents} invoices={inv} ledger={led} />
+      <BillingPanel initialCredits={user.creditsCents} invoices={inv} ledger={led} subscriptions={subs} sandboxTest={sandboxTest} />
     </div>
   );
 }

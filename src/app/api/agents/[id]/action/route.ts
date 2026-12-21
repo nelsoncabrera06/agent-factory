@@ -7,6 +7,8 @@ import { deployLocalAgent, stopLocalAgent } from "@/lib/local-docker";
 import { gcpContainerAction } from "@/lib/gcp-provisioner";
 import { homelabContainerAction } from "@/lib/homelab";
 import { enqueueJob, isWorkerMode } from "@/lib/jobs";
+import { isAdminRole } from "@/lib/roles";
+import { hasActiveSubscriptionForAgent } from "@/lib/paddle";
 
 interface Ctx {
   params: Promise<{ id: string }>;
@@ -22,6 +24,10 @@ export async function POST(req: Request, ctx: Ctx) {
 
     const body = await readJson(req);
     const action = str(body.action, 20);
+    if (!isAdminRole(user.role) && (action === "start" || action === "restart")) {
+      const active = await hasActiveSubscriptionForAgent(agent.id, user.id);
+      if (!active) return fail("Tu suscripción no está activa. Renovala desde Facturación para poder iniciar el agente.", 402);
+    }
     const now = new Date();
     const regionProvider = REGIONS.find((r) => r.id === agent.region)?.provider ?? "hetzner";
 

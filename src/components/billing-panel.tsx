@@ -1,4 +1,5 @@
-import { formatMoney } from "@/lib/catalog";
+import { PLANS, formatMoney } from "@/lib/catalog";
+import { PaddleTestCheckout } from "@/components/paddle-test-checkout";
 
 export interface InvoiceData {
   id: string;
@@ -19,11 +20,41 @@ export interface LedgerData {
   expiresAt: string | null;
 }
 
+export interface SubscriptionData {
+  id: string;
+  planTier: string;
+  status: string;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  agentName: string | null;
+  createdAt: string;
+}
+
+const SUB_STATUS: Record<string, { label: string; cls: string }> = {
+  active: { label: "Activa", cls: "bg-emerald-500/15 text-emerald-300" },
+  trialing: { label: "En prueba", cls: "bg-sky-500/15 text-sky-300" },
+  past_due: { label: "Pago vencido", cls: "bg-red-500/15 text-red-300" },
+  canceled: { label: "Cancelada", cls: "bg-zinc-500/15 text-zinc-300" },
+  paused: { label: "Pausada", cls: "bg-amber-500/15 text-amber-300" },
+};
+
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("es-AR", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-export function BillingPanel({ initialCredits, invoices, ledger }: { initialCredits: number; invoices: InvoiceData[]; ledger: LedgerData[] }) {
+export function BillingPanel({
+  initialCredits,
+  invoices,
+  ledger,
+  subscriptions = [],
+  sandboxTest = false,
+}: {
+  initialCredits: number;
+  invoices: InvoiceData[];
+  ledger: LedgerData[];
+  subscriptions?: SubscriptionData[];
+  sandboxTest?: boolean;
+}) {
   return (
     <div className="space-y-6">
       <div className="grid gap-5 lg:grid-cols-2">
@@ -49,6 +80,50 @@ export function BillingPanel({ initialCredits, invoices, ledger }: { initialCred
           </div>
         </section>
       </div>
+
+      {sandboxTest && <PaddleTestCheckout />}
+
+      <section className="card overflow-hidden">
+        <div className="border-b border-white/5 px-5 py-4">
+          <h2 className="text-base font-semibold text-white">Suscripciones</h2>
+          <p className="mt-0.5 text-xs text-zinc-500">Una suscripción mensual por agente, gestionada con Paddle.</p>
+        </div>
+        {subscriptions.length === 0 ? (
+          <p className="px-5 py-8 text-sm text-zinc-500">Todavía no hay suscripciones.</p>
+        ) : (
+          <div className="scroll-thin overflow-x-auto">
+            <table className="w-full min-w-[620px] text-sm">
+              <thead>
+                <tr className="border-b border-white/5 text-left text-xs text-zinc-500">
+                  <th className="px-5 py-3 font-medium">Plan</th>
+                  <th className="px-5 py-3 font-medium">Agente</th>
+                  <th className="px-5 py-3 font-medium">Estado</th>
+                  <th className="px-5 py-3 font-medium">Renueva / vence</th>
+                </tr>
+              </thead>
+              <tbody>
+                {subscriptions.map((s) => {
+                  const st = SUB_STATUS[s.status] ?? { label: s.status, cls: "bg-white/10 text-zinc-300" };
+                  const plan = PLANS[s.planTier as keyof typeof PLANS];
+                  return (
+                    <tr key={s.id} className="border-b border-white/5 last:border-0">
+                      <td className="px-5 py-3 text-zinc-200">
+                        {plan ? `${plan.name} · ${formatMoney(plan.priceCents)}/mes` : s.planTier}
+                      </td>
+                      <td className="px-5 py-3 text-zinc-300">{s.agentName ?? "Prueba sandbox"}</td>
+                      <td className="px-5 py-3">
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${st.cls}`}>{st.label}</span>
+                        {s.cancelAtPeriodEnd && <span className="ml-2 text-[11px] text-zinc-500">cancela al final del período</span>}
+                      </td>
+                      <td className="px-5 py-3 text-zinc-400">{s.currentPeriodEnd ? formatDate(s.currentPeriodEnd) : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="card overflow-hidden">
         <div className="border-b border-white/5 px-5 py-4">

@@ -25,6 +25,7 @@ model User {
   invoices     Invoice[]
   tickets      Ticket[]
   ledger       LedgerEntry[]
+  subscriptions Subscription[]
   providerRequests ProviderRequest[]
 
   @@index([company])
@@ -69,6 +70,7 @@ model Agent {
   updatedAt         DateTime     @updatedAt
   events            AgentEvent[]
   invoices          Invoice[]
+  subscriptions     Subscription[]
 
   @@index([userId])
 }
@@ -95,9 +97,37 @@ model Invoice {
   amountCents Int
   status      String   @default("paid") // paid | open | void
   period      String
+  externalId  String?  @unique // id de transacción Paddle (idempotencia)
   createdAt   DateTime @default(now())
 
   @@index([userId])
+}
+
+model Subscription {
+  id                   String    @id @default(cuid())
+  userId               String
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agentId              String?
+  agent                Agent?    @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  paddleSubscriptionId String    @unique
+  paddleCustomerId     String?
+  priceId              String
+  planTier             String    // lite | pro | power
+  status               String    // trialing | active | past_due | paused | canceled
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean   @default(false)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([agentId])
+}
+
+// Idempotencia de webhooks de Paddle (evt_...)
+model PaddleEvent {
+  id          String   @id
+  type        String
+  processedAt DateTime @default(now())
 }
 
 model Ticket {

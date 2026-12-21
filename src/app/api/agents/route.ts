@@ -8,7 +8,12 @@ import { gcpMachineType, gcpSupportedHarness, isGcpMode, launchGcpDeploy } from 
 import { homelabImageTag, homelabSupportedHarness, isHomelabMode, launchHomelabDeploy } from "@/lib/homelab";
 import { enqueueJob, isWorkerMode } from "@/lib/jobs";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
-import { canUseProvider } from "@/lib/roles";
+import { canUseProvider, isAdminRole } from "@/lib/roles";
+import { createPaddleCheckout } from "@/lib/paddle";
+
+function formatPlanPrice(cents: number): string {
+  return `$${(cents / 100).toFixed(0)}`;
+}
 
 export async function GET() {
   return withErrors(async () => {
@@ -103,13 +108,16 @@ export async function POST(req: Request) {
       (harness.id === "zeroclaw" || harness.id === "openclaw" || (harness.id === "picoclaw" && wantsWebLauncher));
     const webPort = webLauncher ? await allocateLocalPort() : null;
 
+    // Los usuarios comunes pagan la suscripción del agente vía Paddle; los admins (entorno de desarrollo/pruebas) no.
+    const needsPayment = !isAdminRole(user.role);
+
     const agent = await prisma.agent.create({
       data: {
         userId: user.id,
         name,
         harness: harness.id,
         planTier: harness.tier,
-        status: deployProvider === "gcp" || deployProvider === "homelab" ? (isWorkerMode() ? "queued" : "provisioning") : "queued",
+        status: needsPayment ? "pending_payment" : deployProvider === "gcp" || deployProvider === "homelab" ? (isWorkerMode() ? "queued" : "provisioning") : "queued",
         deployStartedAt: new Date(),
         deployStep: 0,
         modelProvider: provider.id,
@@ -131,12 +139,39 @@ export async function POST(req: Request) {
         events: {
           create: {
             level: "info",
-            message: `Solicitud recibida: ${harness.name} en ${region.label} · modelo ${provider.name} (${modelId}) · canal ${channel.name}`,
+            message: needsPayment
+              ? `Solicitud recibida: ${harness.name} en ${region.label} · modelo ${provider.name} (${modelId}) · canal ${channel.name}. Esperando pago de la suscripción.`
+              : `Solicitud recibida: ${harness.name} en ${region.label} · modelo ${provider.name} (${modelId}) · canal ${channel.name}`,
           },
         },
       },
       include: { events: true },
     });
+
+    if (needsPayment) {
+      let checkoutUrl: string | null = null;
+      try {
+        const checkout = await createPaddleCheckout({ planTier: harness.tier, userId: user.id, agentId: agent.id });
+        checkoutUrl = checkout.url;
+        await prisma.agentEvent.create({
+          data: {
+            agentId: agent.id,
+            level: "info",
+            message: `Checkout de Paddle generado (${formatPlanPrice(harness.priceCents)}/mes). Completá el pago para activar y desplegar el agente.`,
+          },
+        });
+      } catch (e) {
+        console.error("[agents] paddle checkout:", e);
+        await prisma.agentEvent.create({
+          data: {
+            agentId: agent.id,
+            level: "error",
+            message: `No se pudo iniciar el pago con Paddle: ${e instanceof Error ? e.message : "error"}. Reintentá desde el detalle del agente.`,
+          },
+        });
+      }
+      return ok({ agent, checkoutUrl }, 201);
+    }
 
     const period = new Date().toISOString().slice(0, 7);
     await prisma.invoice.create({
