@@ -22,3 +22,5 @@ infra/terraform/gcp/.terraform*
 .af-gcp
 .worker-dist
 .env.worker
+
+agent-plan/
