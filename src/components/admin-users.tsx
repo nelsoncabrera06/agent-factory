@@ -6,6 +6,7 @@ import { formatMoney } from "@/lib/catalog";
 interface AdminUser {
   id: string; email: string; name: string; company: string | null; role: string; creditsCents: number; createdAt: string;
   _count: { agents: number };
+  grants: { id: string; amountCents: number; description: string; expiresAt: string | null; createdAt: string }[];
 }
 
 export function AdminUsers() {
@@ -14,7 +15,22 @@ export function AdminUsers() {
   const [error, setError] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [grantAmount, setGrantAmount] = useState("12");
+  const [grantNote, setGrantNote] = useState("");
+  const [grantDays, setGrantDays] = useState("30");
+  const [grantBusy, setGrantBusy] = useState(false);
+  const [grantMsg, setGrantMsg] = useState("");
   const editing = users.find((u) => u.id === editingId) ?? null;
+
+  function openEdit(userId: string) {
+    setEditingId(userId);
+    setConfirmDelete(false);
+    setError("");
+    setGrantMsg("");
+    setGrantAmount("12");
+    setGrantNote("");
+    setGrantDays("30");
+  }
 
   async function load() {
     const res = await fetch("/api/admin/users", { cache: "no-store" });
@@ -39,6 +55,37 @@ export function AdminUsers() {
       await load();
       closeEdit();
     } finally { setBusy(""); }
+  }
+
+  async function grantCredit(userId: string) {
+    const amount = Number(grantAmount);
+    if (!Number.isFinite(amount) || amount < 1 || amount > 1000) {
+      setError("Monto inválido: entre $1 y $1000");
+      return;
+    }
+    const days = grantDays === "" ? 30 : Number(grantDays);
+    if (!Number.isInteger(days) || days < 0 || days > 365) {
+      setError("Vencimiento inválido: entre 0 (sin vencimiento) y 365 días");
+      return;
+    }
+    setGrantBusy(true); setError(""); setGrantMsg("");
+    try {
+      const res = await fetch("/api/admin/credits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId,
+          amountCents: Math.round(amount * 100),
+          note: grantNote.trim(),
+          expiresInDays: days,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(d.error ?? "No se pudo otorgar el crédito"); return; }
+      await load();
+      setGrantMsg(`Crédito de prueba otorgado: +${formatMoney(Math.round(amount * 100))}`);
+      setGrantNote("");
+    } finally { setGrantBusy(false); }
   }
 
   async function deleteUser(userId: string) {
@@ -89,7 +136,7 @@ export function AdminUsers() {
                 <td className="px-4 py-3 text-right">
                   <button
                     className="btn btn-ghost px-3 py-1.5 text-xs"
-                    onClick={() => { setEditingId(u.id); setConfirmDelete(false); setError(""); }}
+                    onClick={() => openEdit(u.id)}
                   >
                     Editar
                   </button>
@@ -102,15 +149,84 @@ export function AdminUsers() {
 
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-5" onClick={closeEdit}>
-          <div className="card w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
+          <div className="card max-h-[90vh] w-full max-w-md overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4">
               <p className="font-medium text-zinc-100">{editing.name}</p>
               <p className="text-xs text-zinc-500">{editing.email}</p>
               <p className="mt-1 text-xs text-zinc-400">
-                Rol actual: <span className="font-semibold">{editing.role}</span> · {editing._count.agents} agente(s)
+                Rol actual: <span className="font-semibold">{editing.role}</span> · {editing._count.agents} agente(s) · saldo {formatMoney(editing.creditsCents)}
               </p>
             </div>
             {error && <div className="mb-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">{error}</div>}
+
+            {editing.role !== "demo" && (
+              <div className="mb-4 rounded-xl border border-white/8 bg-white/[0.02] p-3.5">
+                <p className="text-sm font-semibold text-white">Crédito de prueba</p>
+                <p className="mt-0.5 text-[11px] text-zinc-500">A dedo, solo admin · queda en el ledger con vencimiento.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] text-zinc-400">Monto (USD)</span>
+                    <input
+                      className="input text-sm"
+                      type="number"
+                      min={1}
+                      max={1000}
+                      step="1"
+                      value={grantAmount}
+                      onChange={(e) => setGrantAmount(e.target.value)}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11px] text-zinc-400">Vence en (días)</span>
+                    <input
+                      className="input text-sm"
+                      type="number"
+                      min={0}
+                      max={365}
+                      step="1"
+                      value={grantDays}
+                      onChange={(e) => setGrantDays(e.target.value)}
+                      title="0 = sin vencimiento"
+                    />
+                  </label>
+                </div>
+                <label className="mt-2 block">
+                  <span className="mb-1 block text-[11px] text-zinc-400">Motivo (opcional)</span>
+                  <input
+                    className="input text-sm"
+                    type="text"
+                    maxLength={120}
+                    placeholder="ej. prueba hermano / conocido"
+                    value={grantNote}
+                    onChange={(e) => setGrantNote(e.target.value)}
+                  />
+                </label>
+                <button
+                  className="btn btn-primary mt-3 w-full py-2 text-sm"
+                  disabled={grantBusy}
+                  onClick={() => grantCredit(editing.id)}
+                >
+                  {grantBusy ? "…" : "Otorgar crédito de prueba"}
+                </button>
+                {grantMsg && <p className="mt-2 text-xs text-emerald-300">{grantMsg}</p>}
+                {editing.grants.length > 0 && (
+                  <div className="mt-3 border-t border-white/5 pt-2">
+                    <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Últimos otorgados</p>
+                    <ul className="mt-1 space-y-1">
+                      {editing.grants.map((g) => (
+                        <li key={g.id} className="flex items-start justify-between gap-2 text-[11px] text-zinc-400">
+                          <span className="min-w-0 truncate" title={g.description}>{g.description}</span>
+                          <span className="shrink-0 text-zinc-300">
+                            +{formatMoney(g.amountCents)}{g.expiresAt ? ` · vence ${new Date(g.expiresAt).toLocaleDateString("es-AR")}` : " · sin vencimiento"}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="space-y-2">
               <button
                 className="btn btn-ghost w-full py-2 text-sm"

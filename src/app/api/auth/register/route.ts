@@ -24,11 +24,7 @@ export async function POST(req: Request) {
         name,
         company: company || null,
         passwordHash: hashPassword(password),
-        creditsCents: 500, // crédito de bienvenida de prueba
       },
-    });
-    await prisma.ledgerEntry.create({
-      data: { userId: user.id, type: "topup", amountCents: 500, description: "Crédito de bienvenida" },
     });
     await createSession(user.id);
     return ok({ id: user.id, email: user.email, name: user.name }, 201);

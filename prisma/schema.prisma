@@ -114,13 +114,15 @@ model Ticket {
 }
 
 model LedgerEntry {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type        String   // topup | usage | refund
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String    // grant | revoke | topup | usage | refund
   amountCents Int
   description String
-  createdAt   DateTime @default(now())
+  expiresAt   DateTime? // vencimiento de créditos de prueba (los otorga un admin)
+  createdBy   String?   // userId del admin que otorgó el crédito
+  createdAt   DateTime  @default(now())
 
   @@index([userId])
 }

@@ -14,7 +14,7 @@ npm run dev       # http://localhost:3000
 
 Requiere Node 20+.
 
-**Cuenta demo:** `demo@agentfactory.dev` / `demo1234` (o registrate: te da $5 de créditos de prueba).
+**Cuenta demo:** `invitado@agentfactory.dev` / `demo1234` (botón demo en el login, solo lectura).
 
 ### Qué podés hacer
 
@@ -22,7 +22,7 @@ Requiere Node 20+.
 - Registro/login propio (cookie `af_session`, contraseñas con scrypt).
 - Elegir **un harness** (Hermes, OpenClaw, PicoClaw o ZeroClaw) en el wizard de 3 pasos, elegir proveedor y modelo (BYOK: Google, Anthropic, OpenAI, OpenRouter, OpenCode Go o Zen, DeepSeek — o pedir que sumemos otro), canal, región y desplegar.
 - Ver el deploy en vivo (6 pasos, ~13 s en demo), logs, iniciar/detener/reiniciar/eliminar, cambiar modelo en caliente y descargar `docker-compose.yml` / `cloud-init` / `.env` / comando Terraform.
-- Ver facturas, recargar créditos (simulado/próximamente) y abrir tickets de soporte o pedir proveedores nuevos.
+- Ver facturas, saldo de créditos (pagos con Paddle y recargas: próximamente) y abrir tickets de soporte o pedir proveedores nuevos.
 
 ## Estructura
 

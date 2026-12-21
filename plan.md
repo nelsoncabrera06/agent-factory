@@ -244,3 +244,20 @@ Decisiones (brainstorming con ChatGPT):
 
 - Hoy las regiones POCO/Moto/Homelab/GCP/local son **solo admin** (`canUseProvider` → 403 para `user`); un usuario común no puede desplegar a nada. Mantener ese gating hasta tener billing/cuotas/auditoría.
 - Riesgos a revisar: cuenta admin (2FA Google, `ADMIN_EMAILS` mínimo, sesiones revocables); worker confía en `Job` de Turso (quien tenga token de DB puede encolar → validar payload/región/rol, rotar token); mismo usuario Unix en POCO (agentes + worker comparten `u0_a252`: un agente comprometido puede leer `.env` con token Turso/`APP_SECRET` y `~/.ssh/pmos_moto` → pivote a DB/Moto; sandbox/allowlist Telegram/keys SSH con `from=`/`command=`/no keys al laptop); acceso a LAN desde agentes (`192.168.0.x`, firewall/segmentación); rate limiting en `/api/agents` y jobs; logs/auditoría del worker.
+
+
+## Sesión 11 — Definiciones de billing y etapa 1 (dic-2026)
+
+Decisiones acordadas con Nelson para la primera etapa (antes de cobrar):
+- **Pagos: Paddle como Merchant of Record.** Nelson cobra como persona física (sin LLC ni monotributo; Paddle hace de vendedor legal, factura y maneja impuestos). Comisión ~5% + US$0.50. Stripe no se usa (no hay cuentas merchant locales en AR; Atlas implicaría LLC en EE.UU.). Alternativa futura: Polar (~4% + 40¢). Mercado Pago recién cuando haya volumen y monotributo.
+- **Sin crédito de bienvenida.** El registro ya no regala $5. Los créditos de prueba los otorga un admin a dedo (con motivo y vencimiento, auditado en `LedgerEntry` tipo `grant`).
+- **Tokens: nivel 0 = 100% BYOK.** El cliente trae su API key; si no tiene, el wizard muestra guía de 2 pasos + links a OpenRouter/DeepSeek (referidos configurables por `NEXT_PUBLIC_OPENROUTER_REF_URL` / `NEXT_PUBLIC_DEEPSEEK_REF_URL`). Créditos prepago con gateway quedan para futuro (nivel 1: OpenRouter provisioning API; nivel 2: LiteLLM/Vertex).
+- **Cobro por agente** (suscripción mensual según `planTier`).
+
+Implementado en esta sesión:
+- Registro y login con Google ya no acreditan $5 ni crean `LedgerEntry`.
+- Se eliminó el endpoint mock `POST /api/billing` y las recargas simuladas del panel; Facturación muestra saldo a favor, precios de planes, facturas y movimientos (con vencimiento de créditos de prueba).
+- `LedgerEntry` suma `expiresAt` y `createdBy` (schema + SQLite local + Turso).
+- Admin (`/dashboard/admin`): modal por usuario con "Crédito de prueba" (monto, motivo, vence en días, últimos otorgados); API `POST /api/admin/credits` (solo admin, valida montos, bloquea cuenta demo).
+- Wizard: guía "¿No tenés API key?" con 2 pasos y link al proveedor (referido por env si está configurado).
+- Pendiente inmediato: integración Paddle (checkout suscripción por agente + webhook + activar deploy tras pago), gate de suscripción vencida y enforcement de vencimiento de créditos de prueba.

@@ -80,6 +80,14 @@ export function NewAgentWizard({
   const h = HARNESS_LIST.find((x) => x.id === harness)!;
   const isOther = otherProvider.trim().length > 0;
   const provider: ProviderDef | null = isOther ? null : FEATURED_PROVIDERS.concat(MORE_PROVIDERS).find((p) => p.id === providerId) ?? null;
+  // Link de referido (si está configurado por env) o la página oficial para sacar la key.
+  const referralUrl =
+    provider?.id === "openrouter"
+      ? process.env.NEXT_PUBLIC_OPENROUTER_REF_URL
+      : provider?.id === "deepseek"
+        ? process.env.NEXT_PUBLIC_DEEPSEEK_REF_URL
+        : undefined;
+  const keyUrl = provider ? referralUrl || provider.keysUrl : "#";
   const effectiveModel = isOther ? otherModel.trim() : modelId === CUSTOM_MODEL ? customModel.trim() : modelId;
   const channelDef = CHANNEL_LIST.find((c) => c.id === channel)!;
   // Todas las regiones visibles: las ya probadas (local, homelab, GCP) se pueden elegir
@@ -388,9 +396,22 @@ export function NewAgentWizard({
                       <h3 className="text-sm font-semibold text-white">API key de {provider.name}</h3>
                       <p className="mt-0.5 text-xs text-zinc-500">Se guarda cifrada (AES-256-GCM) y nunca se muestra de nuevo en el panel.</p>
                     </div>
-                    <a href={provider.keysUrl} target="_blank" rel="noreferrer" className="btn btn-ghost px-3 py-1.5 text-xs">
+                    <a href={keyUrl} target="_blank" rel="noreferrer" className="btn btn-ghost px-3 py-1.5 text-xs">
                       Obtener una ↗
                     </a>
+                  </div>
+                  <div className="mt-3 rounded-lg border border-white/8 bg-black/20 px-3 py-2.5 text-xs leading-relaxed text-zinc-400">
+                    <p className="font-medium text-zinc-200">¿No tenés API key de {provider.name}?</p>
+                    <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                      <li>
+                        Creá tu cuenta y generá una key en{" "}
+                        <a href={keyUrl} target="_blank" rel="noreferrer" className="text-violet-300 hover:text-violet-200">
+                          {provider.name} ↗
+                        </a>
+                        {provider.id === "deepseek" ? " (cargá saldo con tarjeta)" : " (cargá saldo si te lo pide)"}.
+                      </li>
+                      <li>Pegala acá abajo: se guarda cifrada y el agente la usa directo, sin comisión nuestra.</li>
+                    </ol>
                   </div>
                   <div className="mt-3 max-w-xl">
                     <label htmlFor="provider-api-key" className="sr-only">API key de {provider.name}</label>

@@ -92,11 +92,7 @@ export async function GET(req: NextRequest) {
             role: isAdminEmail ? "admin" : "user",
             // Cuenta solo-Google: contraseña aleatoria que nadie conoce.
             passwordHash: hashPassword(crypto.randomBytes(32).toString("hex")),
-            creditsCents: 500,
           },
-        });
-        await prisma.ledgerEntry.create({
-          data: { userId: user.id, type: "topup", amountCents: 500, description: "Crédito de bienvenida" },
         });
       }
     } else if (isAdminEmail && user.role !== "admin") {

@@ -52,7 +52,7 @@ export default async function DashboardPage() {
         <Stat label="Agentes online" value={`${running}`} sub={deploying ? `${deploying} desplegando…` : `de ${agents.length} en total`} accent="emerald" />
         <Stat label="Gasto mensual (infra)" value={formatMoney(monthly)} sub="planes activos" accent="violet" />
         <Stat label="Facturado este mes" value={formatMoney(spentThisMonth)} sub="planes + recargas" accent="sky" />
-        <Stat label="Créditos gateway" value={formatMoney(user.creditsCents)} sub="para modelos sin API key" accent="amber" />
+        <Stat label="Créditos" value={formatMoney(user.creditsCents)} sub="saldo a favor para planes" accent="amber" />
       </div>
 
       <section>
@@ -112,7 +112,7 @@ export default async function DashboardPage() {
                 Desplegar un agente nuevo <span>→</span>
               </Link>
               <Link href="/dashboard/billing" className="flex items-center justify-between rounded-lg border border-white/8 bg-white/[0.02] px-3.5 py-2.5 text-sm text-zinc-300 transition hover:border-violet-500/40 hover:text-white">
-                Recargar créditos del gateway <span>→</span>
+                Ver facturación y créditos <span>→</span>
               </Link>
               <Link href="/dashboard/support" className="flex items-center justify-between rounded-lg border border-white/8 bg-white/[0.02] px-3.5 py-2.5 text-sm text-zinc-300 transition hover:border-violet-500/40 hover:text-white">
                 Abrir un ticket de soporte <span>→</span>

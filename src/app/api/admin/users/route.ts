@@ -21,9 +21,17 @@ export async function GET() {
         creditsCents: true,
         createdAt: true,
         _count: { select: { agents: true } },
+        ledger: {
+          where: { type: "grant" },
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: { id: true, amountCents: true, description: true, expiresAt: true, createdAt: true },
+        },
       },
     });
-    return ok({ users });
+    return ok({
+      users: users.map(({ ledger, ...u }) => ({ ...u, grants: ledger })),
+    });
   });
 }
 

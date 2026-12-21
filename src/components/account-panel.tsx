@@ -93,7 +93,7 @@ export function AccountPanel({ readOnly = false }: { readOnly?: boolean }) {
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <div className="rounded-xl border border-white/8 bg-white/[0.02] p-4">
-            <p className="text-xs text-zinc-500">Créditos gateway</p>
+            <p className="text-xs text-zinc-500">Créditos / saldo a favor</p>
             <p className="mt-1 text-xl font-semibold text-white">{formatMoney(u.creditsCents)}</p>
           </div>
           <div className="rounded-xl border border-white/8 bg-white/[0.02] p-4">

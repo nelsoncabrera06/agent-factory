@@ -55,7 +55,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       </h1>
       <p className="mt-2 text-sm text-zinc-400">
         {isRegister
-          ? "En 2 minutos tenés tu primer agente corriendo. Te regalamos $5 en créditos de prueba."
+          ? "En 2 minutos tenés tu primer agente corriendo. Traés tu API key (BYOK) y pagás solo el plan."
           : "Ingresá para administrar tus agentes, consumo y facturación."}
       </p>
 
