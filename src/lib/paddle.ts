@@ -58,6 +58,14 @@ export function tierForPriceId(priceId: string | null | undefined): PlanTier | n
  * Crea una transacción de suscripción en Paddle y devuelve la URL de checkout hosted.
  * El `custom_data` viaja por webhook (transaction.completed / subscription.*) para saber a quién y a qué agente acreditar.
  */
+async function paddleHeaders(cfg: PaddleConfig, json = false): Promise<Record<string, string>> {
+  return {
+    Authorization: `Bearer ${cfg.apiKey}`,
+    "Paddle-Version": "1",
+    ...(json ? { "Content-Type": "application/json" } : {}),
+  };
+}
+
 export async function createPaddleCheckout(opts: {
   planTier: PlanTier;
   userId: string;
@@ -77,13 +85,10 @@ export async function createPaddleCheckout(opts: {
   if (opts.agentId) customData.agentId = opts.agentId;
   if (opts.test) customData.test = true;
 
+  // El email del pagador lo pide Paddle en su checkout (puede ser distinto al de la cuenta).
   const res = await fetch(`${cfg.apiUrl}/transactions`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${cfg.apiKey}`,
-      "Content-Type": "application/json",
-      "Paddle-Version": "1",
-    },
+    headers: await paddleHeaders(cfg, true),
     body: JSON.stringify({
       items: [{ price_id: priceId, quantity: 1 }],
       custom_data: customData,
@@ -136,11 +141,7 @@ export async function cancelPaddleSubscription(
   if (!cfg.apiKey) throw new PaddleError("Paddle no está configurado");
   const res = await fetch(`${cfg.apiUrl}/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${cfg.apiKey}`,
-      "Content-Type": "application/json",
-      "Paddle-Version": "1",
-    },
+    headers: await paddleHeaders(cfg, true),
     body: JSON.stringify({ effective_from: when === "immediately" ? "immediately" : "next_billing_period" }),
   });
   const json = (await res.json().catch(() => ({}))) as {
