@@ -127,6 +127,30 @@ export function verifyPaddleSignature(rawBody: string, header: string | null, se
   });
 }
 
+/** Cancela una suscripción en Paddle (al final del período o inmediatamente). */
+export async function cancelPaddleSubscription(
+  subscriptionId: string,
+  when: "period_end" | "immediately" = "period_end"
+): Promise<{ id: string; status?: string; current_billing_period?: { ends_at?: string }; scheduled_change?: { action?: string } | null }> {
+  const cfg = getPaddleConfig();
+  if (!cfg.apiKey) throw new PaddleError("Paddle no está configurado");
+  const res = await fetch(`${cfg.apiUrl}/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${cfg.apiKey}`,
+      "Content-Type": "application/json",
+      "Paddle-Version": "1",
+    },
+    body: JSON.stringify({ effective_from: when === "immediately" ? "immediately" : "next_billing_period" }),
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    data?: { id: string; status?: string; current_billing_period?: { ends_at?: string }; scheduled_change?: { action?: string } | null };
+    error?: { detail?: string };
+  };
+  if (!res.ok || !json.data) throw new PaddleError(json.error?.detail || `Paddle respondió ${res.status}`);
+  return json.data;
+}
+
 /** ¿El usuario tiene una suscripción activa (o en prueba) para este agente? */
 export async function hasActiveSubscriptionForAgent(agentId: string, userId: string): Promise<boolean> {
   const { prisma } = await import("./db");

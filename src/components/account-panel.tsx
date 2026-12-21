@@ -2,11 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatMoney } from "@/lib/catalog";
+import { PLANS, formatMoney } from "@/lib/catalog";
 
 interface AccountData {
   user: { id: string; email: string; name: string; company: string | null; role: string; creditsCents: number; createdAt: string };
-  stats: { agentsCount: number; runningCount: number; monthlyCents: number; plans: string[]; invoices: { number: string; description: string; amountCents: number; period: string; status: string }[] };
+  stats: {
+    agentsCount: number;
+    runningCount: number;
+    monthlyCents: number;
+    plans: string[];
+    subscriptions: { id: string; planTier: string; status: string; cancelAtPeriodEnd: boolean; currentPeriodEnd: string | null; agentName: string | null }[];
+    invoices: { number: string; description: string; amountCents: number; period: string; status: string }[];
+  };
 }
 
 export function AccountPanel({ readOnly = false }: { readOnly?: boolean }) {
@@ -98,8 +105,35 @@ export function AccountPanel({ readOnly = false }: { readOnly?: boolean }) {
           </div>
           <div className="rounded-xl border border-white/8 bg-white/[0.02] p-4">
             <p className="text-xs text-zinc-500">Plan / suscripción</p>
-            <p className="mt-1 text-xl font-semibold text-white">{data.stats.plans.length ? data.stats.plans.map((p) => p[0].toUpperCase() + p.slice(1)).join(", ") : "Sin plan activo"}</p>
-            <p className="mt-0.5 text-xs text-zinc-500">{formatMoney(data.stats.monthlyCents)}/mes · {data.stats.runningCount}/{data.stats.agentsCount} agentes online</p>
+            {data.stats.subscriptions.length > 0 ? (
+              (() => {
+                const subs = data.stats.subscriptions;
+                const total = subs.reduce((sum, s) => sum + (PLANS[s.planTier as keyof typeof PLANS]?.priceCents ?? 0), 0);
+                const names = subs.map((s) => PLANS[s.planTier as keyof typeof PLANS]?.name ?? s.planTier).join(", ");
+                const label = subs.some((s) => s.status === "past_due")
+                  ? "Pago vencido"
+                  : subs.some((s) => s.status === "trialing")
+                    ? "En prueba"
+                    : "Activa";
+                const next = subs.find((s) => s.currentPeriodEnd)?.currentPeriodEnd;
+                return (
+                  <>
+                    <p className="mt-1 text-xl font-semibold text-white">{names}</p>
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      {formatMoney(total)}/mes · {label}
+                      {next ? ` · ${subs.some((s) => s.cancelAtPeriodEnd) ? "cancela" : "renueva"} ${new Date(next).toLocaleDateString("es-AR")}` : ""}
+                    </p>
+                  </>
+                );
+              })()
+            ) : (
+              <>
+                <p className="mt-1 text-xl font-semibold text-white">Sin plan activo</p>
+                <p className="mt-0.5 text-xs text-zinc-500">
+                  {formatMoney(data.stats.monthlyCents)}/mes · {data.stats.runningCount}/{data.stats.agentsCount} agentes online
+                </p>
+              </>
+            )}
           </div>
         </div>
       </section>

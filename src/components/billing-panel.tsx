@@ -1,5 +1,6 @@
 import { PLANS, formatMoney } from "@/lib/catalog";
 import { PaddleTestCheckout } from "@/components/paddle-test-checkout";
+import { SubscriptionCancel } from "@/components/subscription-cancel";
 
 export interface InvoiceData {
   id: string;
@@ -92,13 +93,14 @@ export function BillingPanel({
           <p className="px-5 py-8 text-sm text-zinc-500">Todavía no hay suscripciones.</p>
         ) : (
           <div className="scroll-thin overflow-x-auto">
-            <table className="w-full min-w-[620px] text-sm">
+            <table className="w-full min-w-[720px] text-sm">
               <thead>
                 <tr className="border-b border-white/5 text-left text-xs text-zinc-500">
                   <th className="px-5 py-3 font-medium">Plan</th>
                   <th className="px-5 py-3 font-medium">Agente</th>
                   <th className="px-5 py-3 font-medium">Estado</th>
                   <th className="px-5 py-3 font-medium">Renueva / vence</th>
+                  <th className="px-5 py-3 font-medium">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -116,6 +118,9 @@ export function BillingPanel({
                         {s.cancelAtPeriodEnd && <span className="ml-2 text-[11px] text-zinc-500">cancela al final del período</span>}
                       </td>
                       <td className="px-5 py-3 text-zinc-400">{s.currentPeriodEnd ? formatDate(s.currentPeriodEnd) : "—"}</td>
+                      <td className="px-5 py-3">
+                        <SubscriptionCancel subscriptionId={s.id} status={s.status} cancelAtPeriodEnd={s.cancelAtPeriodEnd} />
+                      </td>
                     </tr>
                   );
                 })}

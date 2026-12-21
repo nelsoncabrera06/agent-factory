@@ -10,11 +10,16 @@ import { gcpDestroyAgent } from "@/lib/gcp-provisioner";
 export async function GET() {
   return withErrors(async () => {
     const user = await requireUser();
-    const [agents, invoices] = await Promise.all([
+    const [agents, invoices, subscriptions] = await Promise.all([
       prisma.agent.findMany({ where: { userId: user.id } }),
       prisma.invoice.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 12 }),
+      prisma.subscription.findMany({
+        where: { userId: user.id, status: { in: ["active", "trialing", "past_due"] } },
+        orderBy: { createdAt: "desc" },
+        include: { agent: { select: { name: true } } },
+      }),
     ]);
-    const activeAgents = agents.filter((a) => a.status !== "stopped");
+    const activeAgents = agents.filter((a) => a.status !== "stopped" && a.status !== "pending_payment");
     const monthlyCents = activeAgents.reduce((s, a) => s + a.monthlyPriceCents, 0);
     return ok({
       user: {
@@ -31,6 +36,14 @@ export async function GET() {
         runningCount: agents.filter((a) => a.status === "running").length,
         monthlyCents,
         plans: [...new Set(activeAgents.map((a) => a.planTier))],
+        subscriptions: subscriptions.map((s) => ({
+          id: s.id,
+          planTier: s.planTier,
+          status: s.status,
+          cancelAtPeriodEnd: s.cancelAtPeriodEnd,
+          currentPeriodEnd: s.currentPeriodEnd ? s.currentPeriodEnd.toISOString() : null,
+          agentName: s.agent?.name ?? null,
+        })),
         invoices: invoices.map((i) => ({ number: i.number, description: i.description, amountCents: i.amountCents, period: i.period, status: i.status })),
       },
     });
