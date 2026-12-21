@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { BillingPanel, type InvoiceData, type LedgerData, type SubscriptionData } from "@/components/billing-panel";
 import { isAdminRole } from "@/lib/roles";
 import { isPaddleSandbox } from "@/lib/paddle";
+import { PaddleLoader } from "@/components/paddle-loader";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,7 @@ export default async function BillingPage() {
         <h1 className="text-2xl font-semibold tracking-tight text-white">Facturación</h1>
         <p className="mt-1 text-sm text-zinc-500">Planes por agente, créditos y facturas. Los tokens del modelo van aparte (BYOK).</p>
       </div>
+      <PaddleLoader token={(process.env.PADDLE_CLIENT_TOKEN ?? "").trim()} sandbox={sandboxTest || isPaddleSandbox()} />
       <BillingPanel initialCredits={user.creditsCents} invoices={inv} ledger={led} subscriptions={subs} sandboxTest={sandboxTest} />
     </div>
   );
