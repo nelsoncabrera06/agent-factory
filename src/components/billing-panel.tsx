@@ -119,7 +119,13 @@ export function BillingPanel({
                       </td>
                       <td className="px-5 py-3 text-zinc-400">{s.currentPeriodEnd ? formatDate(s.currentPeriodEnd) : "—"}</td>
                       <td className="px-5 py-3">
-                        <SubscriptionCancel subscriptionId={s.id} status={s.status} cancelAtPeriodEnd={s.cancelAtPeriodEnd} />
+                        <SubscriptionCancel
+                          subscriptionId={s.id}
+                          status={s.status}
+                          cancelAtPeriodEnd={s.cancelAtPeriodEnd}
+                          planLabel={plan ? `${plan.name} · ${formatMoney(plan.priceCents)}/mes` : s.planTier}
+                          agentName={s.agentName}
+                        />
                       </td>
                     </tr>
                   );
