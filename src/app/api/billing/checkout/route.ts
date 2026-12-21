@@ -3,7 +3,6 @@ import { HttpError, requireWritableUser } from "@/lib/auth";
 import { fail, ok, readJson, str, withErrors } from "@/lib/api";
 import { PLANS, type PlanTier } from "@/lib/catalog";
 import { PaddleError, createPaddleCheckout, isPaddleSandbox } from "@/lib/paddle";
-import { isAdminRole } from "@/lib/roles";
 
 export async function POST(req: Request) {
   return withErrors(async () => {
@@ -22,9 +21,8 @@ export async function POST(req: Request) {
         return ok({ url: checkout.url });
       }
 
-      // Prueba de checkout en sandbox (solo admin): suscripción sin agente, para validar el webhook.
+      // Prueba de checkout en sandbox: suscripción sin agente, para validar el webhook (cualquier usuario).
       if (body.test === true) {
-        if (!isAdminRole(user.role)) throw new HttpError(403, "Solo administradores");
         if (!isPaddleSandbox()) return fail("El checkout de prueba solo está disponible en sandbox");
         const tier = str(body.planTier, 10) as PlanTier;
         if (!PLANS[tier]) return fail("Plan inválido");

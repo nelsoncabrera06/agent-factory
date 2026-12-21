@@ -5,7 +5,7 @@ import { PLANS, formatMoney, type PlanTier } from "@/lib/catalog";
 
 const TIERS: PlanTier[] = ["lite", "pro", "power"];
 
-/** Solo admin en sandbox: crea un checkout de suscripción sin agente para probar el webhook de punta a punta. */
+/** En sandbox: crea un checkout de suscripción sin agente para probar checkout + webhook de punta a punta. */
 export function PaddleTestCheckout() {
   const [busy, setBusy] = useState<PlanTier | null>(null);
   const [error, setError] = useState("");
@@ -36,7 +36,7 @@ export function PaddleTestCheckout() {
     <section className="card border-sky-500/25 bg-sky-500/[0.04] p-5">
       <p className="text-xs font-medium uppercase tracking-wider text-sky-300/80">Prueba de checkout · Paddle sandbox</p>
       <p className="mt-1 text-sm text-zinc-400">
-        Solo admin. Crea una suscripción de prueba sin agente para validar checkout + webhook (tarjeta de prueba de Paddle). La factura y la suscripción aparecen abajo cuando Paddle confirma el pago.
+        Solo disponible en sandbox (se oculta en producción). Crea una suscripción de prueba sin agente para validar checkout + webhook. La factura y la suscripción aparecen abajo cuando Paddle confirma el pago.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {TIERS.map((tier) => (

@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { BillingPanel, type InvoiceData, type LedgerData, type SubscriptionData } from "@/components/billing-panel";
-import { isAdminRole } from "@/lib/roles";
 import { isPaddleSandbox } from "@/lib/paddle";
 import { PaddleLoader } from "@/components/paddle-loader";
 
@@ -48,7 +47,7 @@ export default async function BillingPage() {
     agentName: s.agent?.name ?? null,
     createdAt: s.createdAt.toISOString(),
   }));
-  const sandboxTest = isAdminRole(user.role) && isPaddleSandbox();
+  const sandboxTest = isPaddleSandbox();
 
   return (
     <div className="space-y-6">
